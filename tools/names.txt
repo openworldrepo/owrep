@@ -1,0 +1,108 @@
+tlg0012.tlg001|Ἰλιάς|Iliad|İlyada|Homeros
+tlg0012.tlg002|Ὀδύσσεια|Odyssey|Odysseia|Homeros
+tlg0020.tlg001|Θεογονία|Theogony|Tanrıların Doğuşu|Hesiodos
+tlg0020.tlg002|Ἔργα καὶ Ἡμέραι|Works and Days|İşler ve Günler|Hesiodos
+tlg0085.tlg002|Πέρσαι|Persians|Persler|Aiskhylos
+tlg0085.tlg003|Προμηθεὺς Δεσμώτης|Prometheus Bound|Zincire Vurulmuş Prometheus|Aiskhylos
+tlg0085.tlg005|Ἀγαμέμνων|Agamemnon|Agamemnon|Aiskhylos
+tlg0033.tlg001|Ὀλυμπιονῖκαι|Olympian Odes|Olimpiyat Övgüleri|Pindaros
+tlg0011.tlg002|Ἀντιγόνη|Antigone|Antigone|Sophokles
+tlg0011.tlg004|Οἰδίπους Τύραννος|Oedipus Tyrannus|Kral Oidipus|Sophokles
+tlg0006.tlg003|Μήδεια|Medea|Medeia|Euripides
+tlg0006.tlg011|Τρῳάδες|The Trojan Women|Troyalı Kadınlar|Euripides
+tlg0006.tlg017|Βάκχαι|Bacchae|Bakkhalar|Euripides
+tlg0016.tlg001|Ἱστορίαι|Histories|Tarih|Herodotos
+tlg0003.tlg001|Ἱστορίαι|The Peloponnesian War|Peloponnesos Savaşları|Thukydides
+tlg0019.tlg003|Νεφέλαι|Clouds|Bulutlar|Aristophanes
+tlg0019.tlg009|Βάτραχοι|Frogs|Kurbağalar|Aristophanes
+tlg0032.tlg006|Κύρου Ἀνάβασις|Anabasis|Anabasis (Onbinlerin Dönüşü)|Ksenophon
+tlg0032.tlg002|Ἀπομνημονεύματα|Memorabilia|Sokrates’ten Anılar|Ksenophon
+tlg0059.tlg002|Ἀπολογία Σωκράτους|Apology|Sokrates’in Savunması|Platon
+tlg0059.tlg004|Φαίδων|Phaedo|Phaidon|Platon
+tlg0059.tlg011|Συμπόσιον|Symposium|Şölen|Platon
+tlg0059.tlg030|Πολιτεία|Republic|Devlet|Platon
+tlg0059.tlg031|Τίμαιος|Timaeus|Timaios|Platon
+tlg0059.tlg034|Νόμοι|Laws|Yasalar|Platon
+tlg0086.tlg010|Ἠθικὰ Νικομάχεια|Nicomachean Ethics|Nikomakhos’a Etik|Aristoteles
+tlg0086.tlg025|Τὰ μετὰ τὰ φυσικά|Metaphysics|Metafizik|Aristoteles
+tlg0086.tlg035|Πολιτικά|Politics|Politika|Aristoteles
+tlg0086.tlg034|Περὶ ποιητικῆς|Poetics|Poetika|Aristoteles
+tlg0086.tlg014|Περὶ τὰ ζῷα ἱστορίαι|History of Animals|Hayvanların Tarihi|Aristoteles
+tlg0627.tlg013|Ὅρκος|The Oath|Hipokrat Yemini|Hippokrates
+tlg0627.tlg012|Ἀφορισμοί|Aphorisms|Aforizmalar|Hippokrates
+tlg0627.tlg002|Περὶ ἀέρων, ὑδάτων, τόπων|Airs, Waters, Places|Havalar, Sular, Yerler|Hippokrates
+tlg0093.tlg009|Χαρακτῆρες|Characters|Karakterler|Theophrastos
+tlg0014.tlg018|Περὶ τοῦ Στεφάνου|On the Crown|Taç Üzerine|Demosthenes
+tlg1799.tlg001|Στοιχεῖα|Elements|Elementler|Öklid
+tlg0552.tlg006|Ψαμμίτης|The Sand Reckoner|Kum Sayacı|Arşimet
+tlg0001.tlg001|Ἀργοναυτικά|Argonautica|Argonautika|Apollonios Rhodios
+tlg0550.tlg001|Κωνικά|Conics|Konikler|Pergeli Apollonios
+tlg0543.tlg001|Ἱστορίαι|Histories|Tarih|Polybios
+tlg0527.tlg001|Γένεσις|Genesis (Septuagint)|Yaratılış (Septuaginta)|Eski Ahit
+phi0119.phi001|Amphitruo|Amphitruo|Amphitruo|Plautus
+phi0134.phi006|Adelphi|The Brothers|Kardeşler|Terentius
+phi0448.phi001|De bello Gallico|The Gallic War|Galya Savaşı|Julius Caesar
+phi0550.phi001|De rerum natura|On the Nature of Things|Evrenin Yapısı|Lucretius
+phi0472.phi001|Carmina|Poems|Şiirler|Catullus
+phi0474.phi043|De re publica|On the Republic|Devlet Üzerine|Cicero
+phi0474.phi055|De officiis|On Duties|Yükümlülükler Üzerine|Cicero
+phi0690.phi003|Aeneis|Aeneid|Aeneis|Vergilius
+phi0690.phi002|Georgica|Georgics|Çiftçilik Sanatı|Vergilius
+phi0893.phi001|Carmina|Odes|Odlar|Horatius
+phi0914.phi001|Ab urbe condita|History of Rome|Roma Tarihi|Livius
+phi1056.phi001|De architectura|On Architecture|Mimarlık Üzerine|Vitruvius
+tlg0060.tlg001|Βιβλιοθήκη ἱστορική|Library of History|Tarih Kütüphanesi|Diodoros
+phi0959.phi006|Metamorphoses|Metamorphoses|Dönüşümler|Ovidius
+phi0978.phi001|Naturalis historia|Natural History|Doğa Tarihi|Yaşlı Plinius
+phi1017.phi015|Epistulae morales|Moral Letters|Ahlak Mektupları|Seneca
+phi0917.phi001|Bellum civile|The Civil War|İç Savaş|Lucanus
+phi1002.phi001|Institutio oratoria|The Orator’s Education|Hatiplik Eğitimi|Quintilianus
+tlg0099.tlg001|Γεωγραφικά|Geography|Coğrafya|Strabon
+tlg0526.tlg001|Ἰουδαϊκὴ ἀρχαιολογία|Jewish Antiquities|Yahudi Tarihi|Josephus
+tlg0656.tlg001|Περὶ ὕλης ἰατρικῆς|On Medical Material|Materia Medica|Dioskorides
+tlg0559.tlg001|Πνευματικά|Pneumatics|Pnömatik|İskenderiyeli Heron
+tlg0031.tlg001|Κατὰ Ματθαῖον|Gospel of Matthew|Matta İncili|Yeni Ahit
+phi1351.phi005|Annales|Annals|Yıllıklar|Tacitus
+phi1348.abo011|Divus Iulius|Life of Julius Caesar|Caesar’ın Hayatı|Suetonius
+phi1212.phi002|Metamorphoses|The Golden Ass|Altın Eşek|Apuleius
+tlg0007.tlg047|Ἀλέξανδρος|Life of Alexander|İskender’in Hayatı|Plutarkhos
+tlg0363.tlg001|Μαθηματικὴ σύνταξις|Almagest|Almagest|Batlamyus
+tlg0057.tlg010|Περὶ τῶν φυσικῶν δυνάμεων|On the Natural Faculties|Doğal Yetiler Üzerine|Galenos
+tlg0062.tlg012|Ἀληθῆ διηγήματα|A True Story|Gerçek Bir Öykü|Lukianos
+tlg0074.tlg001|Ἀλεξάνδρου ἀνάβασις|Anabasis of Alexander|İskender’in Seferi|Arrianos
+tlg0525.tlg001|Ἑλλάδος περιήγησις|Description of Greece|Hellas’ın Tasviri|Pausanias
+tlg0557.tlg001|Διατριβαί|Discourses|Söylevler|Epiktetos
+tlg0562.tlg001|Τὰ εἰς ἑαυτόν|Meditations|Kendime Düşünceler|Marcus Aurelius
+asvaghosa-buddhacarita|बुद्धचरितम्|Buddhacarita (Life of the Buddha)|Buddhacarita (Buda’nın Hayatı)|Aşvaghoşa
+tlg0004.tlg001|Βίοι φιλοσόφων|Lives of Eminent Philosophers|Ünlü Filozofların Yaşamları|Diogenes Laertios
+tlg2000.tlg001|Ἐννεάδες|Enneads|Enneadlar|Plotinos
+tlg2018.tlg002|Ἐκκλησιαστικὴ ἱστορία|Ecclesiastical History|Kilise Tarihi|Eusebios
+patanjalayogasastra|पातञ्जलयोगशास्त्रम्|Yogasūtra with Bhāṣya|Yogasutra ve Şerhi|Patanjali
+bhartrhari-vakyapadiya|वाक्यपदीयम्|Vākyapadīya|Vakyapadiya|Bhartrihari
+stoa0040.stoa011|Epistulae|Letters|Mektuplar|Augustinus
+tlg2045.tlg001|Διονυσιακά|Dionysiaca|Dionysiaka|Nonnos
+vatsyayana-nyayabhasya|न्यायभाष्यम्|Nyāyabhāṣya|Nyayabhaşya|Vatsyayana
+pravarasena-setubandha|सेतुबन्धम्|Setubandha|Setubandha|Pravarasena
+stoa0058.stoa001|De consolatione philosophiae|The Consolation of Philosophy|Felsefenin Tesellisi|Boethius
+tlg4029.tlg001|Ὑπὲρ τῶν πολέμων λόγοι|History of the Wars|Savaşlar Tarihi|Prokopios
+bana-kadambari|कादम्बरी|Kādambarī|Kadambari|Bana
+ratnasritika-dn|काव्यादर्शः|Kāvyādarśa|Kavyadarşa (Şiirin Aynası)|Dandin
+kumarila-tantravarttika|तन्त्रवार्त्तिकम्|Tantravārttika|Tantravarttika|Kumarila Bhatta
+stoa0054.stoa006|Historia ecclesiastica gentis Anglorum|Ecclesiastical History of the English People|İngiliz Halkının Kilise Tarihi|Beda
+tattvasangrahapanjika|तत्त्वसङ्ग्रहः|Tattvasaṅgraha|Tattvasangraha|Şantarakşita
+nyayamanjari|न्यायमञ्जरी|Nyāyamañjarī|Nyayamanjari|Jayantabhatta
+tlg9010.tlg001|Σοῦδα|Suda|Suda Sözlüğü|Anonim
+trivikrama-nalacampu|नलचम्पूः|Nalacampū|Nalaçampu|Trivikramabhatta
+sarasvatikanthabharana-dn|सरस्वतीकण्ठाभरणम्|Sarasvatīkaṇṭhābharaṇa|Sarasvatikanthabharana|Bhoja
+tlg2703.tlg001|Ἀλεξιάς|Alexiad|Aleksiad|Anna Komnene
+vijnanesvara-mitaksara|मिताक्षरा|Mitākṣarā|Mitakşara|Vijnaneşvara
+pramanamimamsa-and-vrtti|प्रमाणमीमांसा|Pramāṇamīmāṃsā|Pramanamimamsa|Hemaçandra
+sridharadasa-saduktikarnamrta|सदुक्तिकर्णामृतम्|Saduktikarṇāmṛta|Saduktikarnamrita|Şridharadasa
+sarvadarsanasangraha|सर्वदर्शनसङ्ग्रहः|Sarvadarśanasaṃgraha|Sarvadarşanasangraha|Madhava
+bhattojidiksita-siddhantakaumudi|सिद्धान्तकौमुदी|Siddhāntakaumudī|Siddhantakaumudi|Bhattoji Dikşita
+mahabharata-devanagari|महाभारतम्|Mahābhārata|Mahabharata|Vyasa
+kautalyarthasastra|अर्थशास्त्रम्|Arthaśāstra|Arthaşastra|Kautilya
+manusmrti|मनुस्मृतिः|Manusmṛti|Manu Kanunları|Manu
+susrutasamhita|सुश्रुतसंहिता|Suśrutasaṃhitā|Suşruta Samhita|Suşruta
+carakasamhita|चरकसंहिता|Carakasaṃhitā|Çaraka Samhita|Çaraka
+rasarnava|रसार्णवः|Rasārṇava|Rasarnava|Anonim

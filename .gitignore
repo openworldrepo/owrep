@@ -1,0 +1,17 @@
+/target
+/dist
+/out
+/wheels
+/npm/bin/
+/npm/LICENSE
+/npm/README.md
+/npm/*.tgz
+/python/LICENSE
+/python/README.md
+__pycache__/
+*.so
+*.pyd
+
+# Private working documents, never published
+TODO.md
+docs/*_Handoff.md

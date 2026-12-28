@@ -1,0 +1,29 @@
+[package]
+name = "owrep-core"
+description = "Catalog, search, download and text export for the Open World Repo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["classics", "greek", "sanskrit", "tei", "corpus"]
+categories = ["text-processing"]
+
+[features]
+default = ["net"]
+net = ["dep:ureq"]
+
+[dependencies]
+csv = "1"
+dirs = "6"
+flate2 = "1"
+quick-xml = { version = "0.38", features = ["escape-html"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+sha2 = "0.10"
+unicode-normalization = "0.1"
+ureq = { version = "3", optional = true, features = ["platform-verifier"] }

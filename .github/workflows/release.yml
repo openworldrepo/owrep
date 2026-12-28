@@ -1,0 +1,237 @@
+name: Release
+run-name: "${{ github.ref_name }}: owrep release"
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# GitHub does not always have a Mac to give. The jobs that need one may fail: the release goes on
+# without their files and stays green.
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      published: ${{ steps.published.outputs.published }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check that every package has the version of the tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$(cat VERSION)" = "$version"
+          cargo metadata --no-deps --locked --format-version 1 | jq -e --arg v "$version" 'all(.packages[]; .version == $v)'
+          jq -e --arg v "$version" '.version == $v' npm/package.json
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: See whether the packages are out already
+        id: published
+        run: |
+          # A tag that runs again leaves published packages alone and does nothing more.
+          version="${{ steps.version.outputs.version }}"
+          published=true
+          curl -fsS -o /dev/null "https://pypi.org/pypi/owrep/$version/json" || published=false
+          curl -fsS -o /dev/null "https://registry.npmjs.org/owrep/$version" || published=false
+          for crate in owrep-core owrep; do
+            curl -fsS -A "owrep release" "https://index.crates.io/ow/re/$crate" | jq -e --arg v "$version" 'select(.vers == $v)' >/dev/null || published=false
+          done
+          echo "published=$published" | tee -a "$GITHUB_OUTPUT"
+      - run: cargo test --locked
+
+  build:
+    needs: test
+    if: needs.test.outputs.published != 'true'
+    continue-on-error: ${{ startsWith(matrix.name, 'darwin') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, name: linux-x64, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-24.04-arm, name: linux-arm64, target: aarch64-unknown-linux-gnu }
+          - { runner: macos-15-intel, name: darwin-x64, target: x86_64-apple-darwin }
+          # On Intel too: GitHub often has no Mac with an Apple chip to give.
+          - { runner: macos-15-intel, name: darwin-arm64, target: aarch64-apple-darwin }
+          - { runner: windows-latest, name: win32-x64, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.runner }}
+    name: build ${{ matrix.name }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      RUSTFLAGS: ${{ matrix.name == 'win32-x64' && '-C target-feature=+crt-static' || '' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: rustup target add ${{ matrix.target }}
+      - run: pip install "maturin>=1.9,<2" ziglang cargo-zigbuild
+      - name: Build the program
+        run: |
+          # Zig links Linux builds against an old glibc, so they run on old systems too.
+          cargo ${{ runner.os == 'Linux' && 'zigbuild' || 'build' }} --release --locked -p owrep --bin owr --target ${{ matrix.target }}${{ runner.os == 'Linux' && '.2.17' || '' }}
+          mkdir -p "out/${{ matrix.name }}"
+          cp target/${{ matrix.target }}/release/owr${{ runner.os == 'Windows' && '.exe' || '' }} "out/${{ matrix.name }}/"
+      - name: Try the program
+        if: matrix.name != 'darwin-arm64'
+        run: |
+          owr="out/${{ matrix.name }}/owr"
+          "$owr" --version
+          "$owr" search ilyada | grep owr-000001
+          "$owr" export 1 -f txt -o - | grep "CC-BY-SA-4.0"
+          "$owr" export 1 -l en -f json -o - | grep '"label": "1.1"'
+          "$owr" export 1792 -f md -o - | grep "SARIT"
+      - name: Build the Python wheel
+        run: |
+          cp README.md LICENSE python/
+          cd python
+          maturin build --release --locked --out ../wheels --target ${{ matrix.target }} ${{ runner.os == 'Linux' && '--zig --compatibility manylinux2014' || '' }}
+          ${{ matrix.name == 'linux-x64' && 'maturin sdist --out ../wheels' || 'true' }}
+      - name: Try the Python wheel
+        if: matrix.name != 'darwin-arm64'
+        run: |
+          pip install --no-index --find-links wheels --only-binary :all: owrep
+          cd out && python -c "import owrep; assert owrep.search('ilyada')[0]['id'] == 'owr-000001'"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: program-${{ matrix.name }}
+          path: out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.name }}
+          path: wheels
+
+  release:
+    needs: [test, build]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: program-*
+          path: npm/bin
+          merge-multiple: true
+      - name: Pack the programs and the npm package
+        run: |
+          for name in linux-x64 linux-arm64 win32-x64; do
+            test -d "npm/bin/$name" || { echo "::error::There is no program for $name"; exit 1; }
+          done
+          for name in darwin-x64 darwin-arm64; do
+            test -d "npm/bin/$name" || echo "::notice::Released without $name, GitHub had no Mac for it"
+          done
+          chmod +x npm/bin/*/owr*
+          mkdir dist
+          for folder in npm/bin/*/; do
+            name="owr-${{ needs.test.outputs.version }}-$(basename "$folder")"
+            cp README.md LICENSE "$folder"
+            case "$folder" in
+              *win32*) (cd "$folder" && zip -q "$OLDPWD/dist/$name.zip" *) ;;
+              *) tar -czf "dist/$name.tar.gz" -C "$folder" . ;;
+            esac
+            rm "$folder/README.md" "$folder/LICENSE"
+          done
+          cp README.md LICENSE npm/
+          npm pack ./npm --pack-destination dist
+          npm install --prefix /tmp/try "./dist/owrep-${{ needs.test.outputs.version }}.tgz"
+          node -e "if (require('/tmp/try/node_modules/owrep').work(1).id !== 'owr-000001') process.exit(1)"
+          (cd dist && sha256sum * > SHA256SUMS)
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME: owrep" --generate-notes --verify-tag
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  pypi:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  crates:
+    needs: [test, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: See what crates.io needs
+        id: need
+        run: |
+          publish=""
+          for crate in owrep-core owrep; do
+            code=$(curl -s -o found -w '%{http_code}' -A "owrep release" "https://index.crates.io/ow/re/$crate")
+            if [ "$code" = 404 ]; then
+              echo "::notice::$crate is not on crates.io yet. Its first version has to be published by hand."
+            elif [ "$code" != 200 ]; then
+              echo "crates.io answered $code"; exit 1
+            elif jq -e --arg v "${{ needs.test.outputs.version }}" 'select(.vers == $v)' found >/dev/null; then
+              echo "$crate ${{ needs.test.outputs.version }} is already published"
+            else
+              publish="$publish $crate"
+            fi
+          done
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - if: steps.need.outputs.publish != ''
+        uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - if: steps.need.outputs.publish != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: for crate in ${{ steps.need.outputs.publish }}; do cargo publish --locked -p "$crate"; done
+
+  npm:
+    needs: [test, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: program-*
+          path: npm/bin
+          merge-multiple: true
+      - name: Publish to npm
+        run: |
+          version="${{ needs.test.outputs.version }}"
+          code=$(curl -s -o found -w '%{http_code}' https://registry.npmjs.org/owrep)
+          if [ "$code" = 404 ]; then
+            echo "::notice::owrep is not on npm yet. Its first version has to be published by hand."
+          elif [ "$code" != 200 ]; then
+            echo "npm answered $code"; exit 1
+          elif jq -e --arg v "$version" '.versions[$v]' found >/dev/null; then
+            echo "owrep $version is already published"
+          else
+            chmod +x npm/bin/*/owr*
+            cp README.md LICENSE npm/
+            npm publish ./npm --access public
+          fi

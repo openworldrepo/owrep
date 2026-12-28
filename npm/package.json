@@ -1,0 +1,17 @@
+{
+  "name": "owrep",
+  "version": "0.0.1",
+  "description": "Search, download, convert and cite the world's written heritage: library and command line",
+  "keywords": ["classics", "greek", "latin", "sanskrit", "corpus", "cli"],
+  "homepage": "https://openworldrepo.com",
+  "repository": { "type": "git", "url": "git+https://github.com/openworldrepo/owrep.git", "directory": "npm" },
+  "license": "MIT",
+  "author": "Bayram Kotan",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "bin": { "owr": "cli.js", "owrep": "cli.js" },
+  "files": ["index.js", "index.d.ts", "cli.js", "bin", "LICENSE"],
+  "os": ["linux", "darwin", "win32"],
+  "cpu": ["x64", "arm64"],
+  "engines": { "node": ">=18" }
+}
