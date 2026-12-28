@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use owrep::app::shortcut::{set_launcher, Launcher};
 use owrep_core::{
     default_home, export, Cited, Day, Edition, Error, ExportOptions, Filter, Format, Library, Result, Spot,
     Style, Work,
@@ -40,8 +41,13 @@ fn choose<'a>(
     }
 }
 
+/// `python` is the interpreter that a shortcut has to start.
 #[pyfunction]
-fn main(py: Python<'_>, args: Vec<String>) -> u8 {
+fn main(py: Python<'_>, args: Vec<String>, python: PathBuf) -> u8 {
+    if !python.as_os_str().is_empty() {
+        let args = ["-m", "owrep", "app", "--from-shortcut"].map(Into::into).to_vec();
+        set_launcher(Launcher { program: python, args, in_menu: false });
+    }
     py.detach(|| owrep::run(args))
 }
 

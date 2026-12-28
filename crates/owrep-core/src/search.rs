@@ -339,7 +339,8 @@ pub(crate) fn search<'a>(
         .collect();
     let year = |w: &Work| w.author_century;
     match filter.sort {
-        Sort::Relevance => hits.sort_by_key(|(score, _)| Reverse(*score)),
+        // Of works that fit alike, the ones known everywhere come first; those have a name in Turkish.
+        Sort::Relevance => hits.sort_by_key(|(score, w)| Reverse((*score, w.title.contains_key("tr")))),
         Sort::Oldest => hits.sort_by_key(|(_, w)| year(w).unwrap_or(i32::MAX)),
         Sort::Newest => hits.sort_by_key(|(_, w)| Reverse(year(w).unwrap_or(i32::MIN))),
         Sort::Title => hits.sort_by_cached_key(|(_, w)| fold(w.title())),

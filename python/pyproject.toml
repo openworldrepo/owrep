@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "owrep"
-description = "Search, download, convert and cite the world's written heritage: library and command line"
+description = "Search, download, convert and cite the world's written heritage: library, command line and desktop app"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
@@ -12,6 +12,7 @@ authors = [{ name = "Bayram Kotan" }]
 keywords = ["classics", "greek", "latin", "sanskrit", "tei", "corpus", "digital-humanities"]
 classifiers = [
   "Environment :: Console",
+  "Environment :: Web Environment",
   "Intended Audience :: Science/Research",
   "Programming Language :: Python :: 3",
   "Programming Language :: Rust",
@@ -26,6 +27,10 @@ Repository = "https://github.com/openworldrepo/owrep"
 [project.scripts]
 owr = "owrep:main"
 owrep = "owrep:main"
+
+# On Windows this one opens without a console.
+[project.gui-scripts]
+owrep-app = "owrep:app"
 
 [tool.maturin]
 module-name = "owrep._owrep"

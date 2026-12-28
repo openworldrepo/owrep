@@ -61,6 +61,9 @@ pub struct Edition {
     pub path: Option<String>,
     #[serde(default)]
     pub external_url: Option<String>,
+    /// File names of an edition in several files. `path` and `external_url` are then their folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<String>,
     #[serde(default)]
     pub editor: Option<String>,
     #[serde(default)]

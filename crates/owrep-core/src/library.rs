@@ -8,13 +8,19 @@ use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 
 use crate::search::{fold, search, Keys};
-use crate::{tei, Block, Edition, Error, Filter, Result, Source, Work};
+use crate::{plain, tei, Block, Edition, Error, Filter, Result, Source, Work};
 
 /// Version of the catalog built into this release.
-const BUILT_IN: &str = "0.0.1";
+const BUILT_IN: &str = "0.0.2";
 const RAW: &str = "https://raw.githubusercontent.com/openworldrepo/openworldrepo/main";
 #[cfg(feature = "net")]
 const RELEASES: &str = "https://github.com/openworldrepo/openworldrepo/releases/download";
+
+/// Stands between the files of an edition when they are kept as one. Their checksum is taken
+/// over the whole, so it covers the order too.
+pub const SEPARATOR: &[u8] = b"\n\x1e\n";
+/// Files downloaded at the same time.
+const AT_ONCE: usize = 8;
 
 /// The catalog and the texts downloaded so far.
 pub struct Library {
@@ -168,6 +174,7 @@ impl Library {
     }
 
     /// Returns the file of an edition, downloading it on first use. Its checksum is always verified.
+    /// An edition in several files is kept as one; [`Library::files`] gives them apart.
     pub fn fetch(&self, edition: &Edition) -> Result<PathBuf> {
         let Some(sum) = &edition.checksum_sha256 else {
             return Err(Error::Invalid(
@@ -181,34 +188,44 @@ impl Library {
         if fs::read(&file).is_ok_and(|data| sha256(&data) == *sum) {
             return Ok(file);
         }
-        let hosted = edition.path.as_ref().map(|path| format!("{RAW}/{path}"));
         let mut failure = Error::NotFound("this edition has no download address".into());
-        for url in hosted.iter().chain(&edition.external_url) {
-            match download(url) {
+        for place in addresses(edition) {
+            let data = place.iter().map(String::as_str).collect::<Vec<_>>();
+            match download_all(&data) {
                 Ok(data) if sha256(&data) == *sum => {
                     write_atomic(&file, &data)?;
                     return Ok(file);
                 }
-                Ok(_) => failure = Error::Checksum(format!("{url} does not match its published checksum")),
+                Ok(_) => {
+                    failure = Error::Checksum(format!("{} does not match its published checksum", place[0]));
+                }
                 Err(e) => failure = e,
             }
         }
         Err(failure)
     }
 
+    /// The files of an edition with their names, downloaded on first use.
+    pub fn files(&self, edition: &Edition) -> Result<Vec<(String, Vec<u8>)>> {
+        let data = fs::read(self.fetch(edition)?)?;
+        if edition.parts.is_empty() {
+            let place = edition.path.as_ref().or(edition.external_url.as_ref());
+            let name = place.and_then(|p| p.rsplit('/').next()).unwrap_or("text");
+            return Ok(vec![(name.to_owned(), data)]);
+        }
+        Ok(edition.parts.iter().cloned().zip(split(&data).into_iter().map(<[u8]>::to_vec)).collect())
+    }
+
     /// The text of an edition as passages, ready for [`export`](crate::export()).
     pub fn read(&self, edition: &Edition) -> Result<Vec<Block>> {
-        if edition.format != "TEI" {
+        if !READABLE.contains(&edition.format.as_str()) {
             return Err(Error::Invalid(format!(
-                "{} files cannot be converted; use get for the original file",
+                "{} files cannot be converted; use get for the original files",
                 edition.format
             )));
         }
         let data = fs::read(self.fetch(edition)?)?;
-        let source =
-            std::str::from_utf8(&data).map_err(|_| Error::Invalid("the text is not valid UTF-8".into()))?;
-        let mut blocks = Vec::new();
-        tei::read(source, &mut blocks)?;
+        let blocks = parse_files(&edition.format, split(&data))?;
         match blocks.is_empty() {
             true => Err(Error::Invalid("there is no running text in this edition".into())),
             false => Ok(blocks),
@@ -252,6 +269,76 @@ use crate::net::download;
 #[cfg(not(feature = "net"))]
 fn download(url: &str) -> Result<Vec<u8>> {
     Err(Error::Network(format!("built without network support, cannot download {url}")))
+}
+
+/// Formats that [`parse_files`] reads.
+const READABLE: [&str; 3] = ["TEI", "Mandoku", "Esukhia"];
+
+/// Reads the files of an edition, in order. `format` is [`Edition::format`].
+pub fn parse_files<'a>(format: &str, files: impl IntoIterator<Item = &'a [u8]>) -> Result<Vec<Block>> {
+    let mut blocks = Vec::new();
+    for (file, volume) in files.into_iter().zip(1..) {
+        let source =
+            std::str::from_utf8(file).map_err(|_| Error::Invalid("the text is not valid UTF-8".into()))?;
+        match format {
+            "TEI" => tei::read(source, &mut blocks)?,
+            "Mandoku" => plain::mandoku(source, &mut blocks),
+            "Esukhia" => plain::esukhia(source, Some(volume), &mut blocks),
+            _ => return Err(Error::Invalid(format!("{format} files cannot be converted"))),
+        }
+    }
+    Ok(blocks)
+}
+
+/// Where an edition can be downloaded, best first, with the address of each of its files.
+pub fn addresses(edition: &Edition) -> Vec<Vec<String>> {
+    // The paths of our own are names as they are; the addresses of the archives are ready for use.
+    let ours = edition.path.as_ref().map(|path| format!("{RAW}/{}", quoted(path)));
+    let places = ours.into_iter().chain(edition.external_url.clone());
+    places
+        .map(|place| match edition.parts.as_slice() {
+            [] => vec![place],
+            parts => {
+                parts.iter().map(|part| format!("{}/{}", place.trim_end_matches('/'), quoted(part))).collect()
+            }
+        })
+        .collect()
+}
+
+fn quoted(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for b in path.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(char::from(b))
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// Downloads the files of an edition and puts them together.
+fn download_all(urls: &[&str]) -> Result<Vec<u8>> {
+    let mut parts = Vec::with_capacity(urls.len());
+    for urls in urls.chunks(AT_ONCE) {
+        let some: Result<Vec<_>> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = urls.iter().map(|url| scope.spawn(move || download(url))).collect();
+            jobs.into_iter().map(|job| job.join().expect("download does not panic")).collect()
+        });
+        parts.extend(some?);
+    }
+    Ok(parts.join(SEPARATOR))
+}
+
+fn split(mut data: &[u8]) -> Vec<&[u8]> {
+    let mut parts = Vec::new();
+    while let Some(at) = memchr::memmem::find(data, SEPARATOR) {
+        parts.push(&data[..at]);
+        data = &data[at + SEPARATOR.len()..];
+    }
+    parts.push(data);
+    parts
 }
 
 fn unpack(data: &[u8]) -> Result<Vec<u8>> {

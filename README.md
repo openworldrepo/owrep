@@ -1,6 +1,6 @@
 # owrep
 
-Search, download, convert and cite the world's written heritage from the [Open World Repo](https://github.com/openworldrepo/openworldrepo): 2,270 works by 491 authors in 3,417 editions, from Homer to the scholars of India. Greek, Latin and Sanskrit originals, many with an English translation. The catalog is built in, so search works offline.
+Search, read, download, convert and cite the world's written heritage from the [Open World Repo](https://github.com/openworldrepo/openworldrepo): 8,122 works in 9,269 editions, in full text. Greek, Latin and Sanskrit works, the Chinese classics, the Tibetan canon, Syriac, Coptic and Ethiopic literature, and novels and plays of Europe. On the command line, or in an app with shelves of books. The catalog is built in, so search works offline.
 
 ## Install
 
@@ -12,6 +12,35 @@ cargo install owrep
 
 Each gives you the same program under two names, `owrep` and `owr` for short. Programs without an installer are attached to every [release](https://github.com/openworldrepo/owrep/releases).
 
+## The app
+
+The same library in a window: shelves by century, reading, search inside a text, highlights and notes, citations, favourites and export, in twenty languages.
+
+```text
+owr app
+```
+
+It comes with every one of the packages above and needs nothing else. It opens in a window of Chrome, Edge, Chromium or Brave, or in a tab of another browser, and ends when you close it. It works on this computer only: the page is served to your own browser, nothing is sent anywhere, and texts are downloaded once and then read offline.
+
+| Option | Effect |
+| :--- | :--- |
+| `--tab` | Opens a tab of the default browser instead of a window |
+| `--no-open` | Only prints the address |
+| `--port N` | Uses this port instead of any free one |
+
+`pip` also installs `owrep-app`, which opens it without a terminal.
+
+Want to open it with a click? Turn on a shortcut in Settings, or from the command line:
+
+```sh
+owr app --shortcut         # on the desktop and in the menu of programs
+owr app --remove-shortcut
+```
+
+Settings also has the paper, typeface, line spacing and width for reading, what is chosen when you export, the catalogue update, the texts on your computer, and a backup of your favourites, notes and reading places.
+
+Prefer an installer? Every [release](https://github.com/openworldrepo/owrep/releases) has the app as a program of its own: `deb`, `rpm` and AppImage for Linux, a setup file for Windows, a `dmg` for macOS and an archive for FreeBSD. The Windows and macOS files are not signed by a paid certificate, so the system asks before it opens them the first time.
+
 ## Use
 
 Search in any script or spelling:
@@ -21,6 +50,8 @@ owr search iliad
 owr search Ἰλιάς
 owr search ilyada
 owr search महाभारत
+owr search 論語
+owr search "çehov martı"
 owr search "devlet platon"
 ```
 
@@ -32,10 +63,11 @@ Narrow the search by title, author, subject, region, century, archive or printed
 owr search --author sophokles --language en
 owr search --century=-5..-3 --category drama --sort oldest
 owr search --region south-asia --category medicine
+owr search --region east-asia,central-asia --category philosophy
 owr search homer --imprint oxford
 ```
 
-Centuries before the Common Era are negative: `-4` is the 4th century BCE, `-5..-3` a span, `4..` everything from the 4th CE on. `--saved` keeps to texts on your computer.
+Regions are `mediterranean`, `near-east`, `africa`, `europe`, `central-asia`, `south-asia` and `east-asia`. Centuries before the Common Era are negative: `-4` is the 4th century BCE, `-5..-3` a span, `4..` everything from the 4th CE on. `--saved` keeps to texts on your computer.
 
 Look at a work, its editions and its commentaries. A work is named by its ID, `owr-000001`, or just `1`:
 
@@ -45,10 +77,11 @@ owr show 1
 
 Every work has a lasting link made of its ID, `https://openworldrepo.com/owr-000001`.
 
-Download the original TEI file. It is checked against its published SHA-256:
+Download the original file. It is checked against its published SHA-256. An edition in several files, such as a Chinese classic, becomes a folder:
 
 ```text
 owr get 1
+owr get 2271
 ```
 
 Convert it to `txt`, `md`, `json` or `csv`:
@@ -83,7 +116,20 @@ owr cite 1 2 424 --style bibtex -o sources.bib
 
 Names stand as the catalog has them, and pages are those of the print behind the text: compare both with the print before you publish. `--names tr` gives Turkish names, `--names original` the title in its own language.
 
-Other commands: `owr list`, `owr sources`, `owr update` for the latest catalog. Add `--json` to any command for machine-readable output, and `--help` for its options.
+## Notes
+
+Select words while reading in the app to highlight them in one of four colours or to write a note. The words can also be copied together with their citation. All notes stand on a page of their own, with a search, and are written out for word processors (`rtf`), as Markdown, as a table or as a file to load on another device. Each quotation has its citation, and the works stand at the end as a bibliography.
+
+```text
+owr notes
+owr notes 23 --style isnad --names tr -o notes.rtf
+```
+
+Notes are kept on your computer only, and are a part of the backup in Settings.
+
+## Other commands
+
+`owr list`, `owr sources`, `owr update` for the latest catalog. Add `--json` to any command for machine-readable output, and `--help` for its options.
 
 ## Python
 
@@ -127,9 +173,16 @@ let works = library.search("ilyada", &Filter::default());
 
 | ID | Archive | Editions |
 | :--- | :--- | ---: |
+| `dracor` | [DraCor: Drama Corpora Project](https://dracor.org) | 3,486 |
 | `perseus` | [Perseus Digital Library](https://www.perseus.tufts.edu) | 2,131 |
+| `eltec` | [European Literary Text Collection (ELTeC)](https://www.distant-reading.net/eltec/) | 1,335 |
 | `first1kgreek` | [First Thousand Years of Greek](https://opengreekandlatin.github.io/First1KGreek/) | 1,203 |
-| `sarit` | [SARIT](https://sarit.indology.info) | 83 |
+| `syriac` | [Digital Syriac Corpus](https://syriaccorpus.org) | 627 |
+| `betamasaheft` | [Beta maṣāḥǝft](https://betamasaheft.eu) | 141 |
+| `kanripo` | [Kanripo: Kanseki Repository](https://www.kanripo.org) | 134 |
+| `coptic` | [Coptic Scriptorium](https://copticscriptorium.org) | 114 |
+| `sarit` | [SARIT: Search and Retrieval of Indic Texts](https://sarit.indology.info) | 83 |
+| `esukhia` | [Esukhia: Derge Kangyur](https://github.com/Esukhia/derge-kangyur) | 15 |
 
 If Open World Repo cannot be reached, a text is fetched from the archive it came from. Either way its checksum has to match.
 
@@ -141,6 +194,6 @@ Downloaded texts and catalogs are kept in the `owrep` folder of your user data f
 
 ## Licence
 
-The program is under the [MIT licence](LICENSE). The built-in catalog is from Open World Repo, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The program and the app are under the [MIT licence](LICENSE); the fonts of the app are under the [Open Font License](crates/owrep/ui/fonts/LICENSE.txt). The built-in catalog is from Open World Repo, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-**The texts have their own licences**, stated for each edition. Most are [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): credit required, and adaptations under the same licence. Every export ends with its source and licence for this reason, also with `--no-links` and `--no-ids`.
+**The texts have their own licences**, stated for each edition: CC BY-SA, CC BY, CC0 or public domain. Some may not be used commercially, among them the French plays (CC BY-NC-SA) and Shakespeare (CC BY-NC). Every export ends with its source and licence for this reason, also with `--no-links` and `--no-ids`.

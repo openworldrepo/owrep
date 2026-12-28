@@ -1,6 +1,6 @@
 # owrep-core
 
-The library behind [`owrep`](https://github.com/openworldrepo/owrep): the Open World Repo catalog, search across scripts and spellings, verified downloads, a reader for the TEI files of Perseus, First Thousand Years of Greek and SARIT, citations, and export to txt, md, json and csv.
+The library behind [`owrep`](https://github.com/openworldrepo/owrep): the Open World Repo catalog, search across scripts and spellings, verified downloads, readers for the TEI files of eight archives and for the Chinese and Tibetan texts of Kanripo and Esukhia, citations, and export to txt, md, json and csv.
 
 ```rust,no_run
 use owrep_core::{export, ExportOptions, Filter, Format, Library};
@@ -18,4 +18,4 @@ fn main() -> owrep_core::Result<()> {
 
 The `net` feature, on by default, provides downloads. Without it, search, parsing and export still work.
 
-The code is under the MIT licence. The built-in catalog is from Open World Repo, CC BY 4.0. Texts carry the licence stated for each edition, mostly CC BY-SA 4.0.
+The code is under the MIT licence. The built-in catalog is from Open World Repo, CC BY 4.0. Texts carry the licence stated for each edition; some may not be used commercially.

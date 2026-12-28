@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "owrep",
+  "identifier": "com.openworldrepo.owrep",
+  "build": {
+    "frontendDist": "../crates/owrep/ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "owrep",
+        "width": 1240,
+        "height": 820,
+        "minWidth": 340,
+        "minHeight": 480
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Education",
+    "publisher": "Open World Repo",
+    "copyright": "© 2026 Bayram Kotan, MIT licence",
+    "homepage": "https://openworldrepo.com",
+    "shortDescription": "Read and collect the written heritage of the world",
+    "longDescription": "The library of Open World Repo: thousands of works from Homer and the Chinese classics to plays and novels of Europe, in full text, to search, read, keep and export.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "license": "MIT"
+  }
+}

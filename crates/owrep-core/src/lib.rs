@@ -21,6 +21,7 @@ mod export;
 mod library;
 #[cfg(feature = "net")]
 mod net;
+mod plain;
 mod search;
 mod tei;
 mod text;
@@ -29,15 +30,8 @@ pub use catalog::{Edition, Relation, Source, Work};
 pub use cite::{Citation, Cited, Day, Line, Spot, Style};
 pub use error::Error;
 pub use export::{escape, export, ExportOptions, Format};
-pub use library::{default_home, Library};
+pub use library::{addresses, default_home, parse_files, Library, SEPARATOR};
 pub use search::{fold, Centuries, Filter, Sort};
 pub use text::{Block, Kind, Part};
 
 pub type Result<T> = std::result::Result<T, Error>;
-
-/// Reads a TEI file into passages, ready for [`export`](export()).
-pub fn parse(source: &str) -> Result<Vec<Block>> {
-    let mut blocks = Vec::new();
-    tei::read(source, &mut blocks)?;
-    Ok(blocks)
-}

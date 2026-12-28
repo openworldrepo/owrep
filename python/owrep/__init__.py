@@ -11,7 +11,7 @@ from typing import Any
 from . import _owrep
 from ._owrep import __version__
 
-__all__ = ["search", "work", "sources", "fetch", "export", "cite", "update", "__version__"]
+__all__ = ["search", "work", "sources", "fetch", "export", "cite", "update", "app", "__version__"]
 
 
 def search(
@@ -106,7 +106,26 @@ def update() -> tuple[bool, str]:
     return _owrep.update()
 
 
+def _python() -> str:
+    """The interpreter for a shortcut: on Windows the one that opens no console."""
+    program = Path(sys.executable or "")
+    quiet = program.with_name("pythonw.exe") if program.name else program
+    return str(quiet if sys.platform == "win32" and quiet.is_file() else program)
+
+
 def main() -> None:
     # Python would only take note of Ctrl+C while the program runs.
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    sys.exit(_owrep.main(["owr", *sys.argv[1:]]))
+    sys.exit(_owrep.main(["isr", *sys.argv[1:]], _python()))
+
+
+def main() -> None:
+    # Python would only take note of Ctrl+C while the program runs.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    sys.exit(_owrep.main(["owr", *sys.argv[1:]], _python()))
+
+
+def app() -> None:
+    """Open the desktop app and return when its window is closed."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    sys.exit(_owrep.main(["owr", "app"], _python()))

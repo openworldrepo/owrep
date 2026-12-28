@@ -1,4 +1,7 @@
 /target
+/desktop/target
+/desktop/node_modules
+/desktop/gen
 /dist
 /out
 /wheels

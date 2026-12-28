@@ -9,6 +9,8 @@ export interface Edition {
   language: string;
   path?: string | null;
   external_url?: string | null;
+  /** File names of an edition in several files; path and external_url are then their folder. */
+  parts?: string[];
   editor?: string | null;
   publisher?: string | null;
   publication_year?: string | null;
@@ -47,7 +49,7 @@ export interface Source {
 export interface Filter {
   /** Several values with commas between them, as in "history,biography". Also for region, language and source. */
   category?: string;
-  region?: "mediterranean" | "near-east" | "south-asia" | string;
+  region?: "mediterranean" | "near-east" | "africa" | "europe" | "central-asia" | "south-asia" | "east-asia" | string;
   language?: string;
   author?: string;
   /** ID of an archive, as in sources(). */
@@ -68,7 +70,7 @@ export function search(query?: string, options?: Filter & { limit?: number }): W
 export function work(key: string | number): Work;
 /** The archives the catalog draws on. */
 export function sources(): Source[];
-/** Download a text, check its SHA-256, save it and return the path. */
+/** Download a text, check its SHA-256, save it and return the path. An edition in several files is saved as a folder. */
 export function get(key: string | number, options?: { edition?: number; language?: string; output?: string; force?: boolean }): string;
 /** Convert a text and return the result. */
 export function exportText(

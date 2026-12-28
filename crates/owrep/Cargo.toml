@@ -1,6 +1,6 @@
 [package]
 name = "owrep"
-description = "Search, download, convert and cite the world's written heritage"
+description = "Search, read, download and convert the world's written heritage: command line and desktop app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,5 +15,12 @@ default-run = "owr"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+dirs = "6"
+getrandom = "0.3"
+include_dir = "0.7"
+open = "5"
 owrep-core.workspace = true
+serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
+sha2 = "0.10"
+ureq = { version = "3", features = ["platform-verifier"] }

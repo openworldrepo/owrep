@@ -9,6 +9,7 @@ permissions:
   contents: read
 
 env:
+  LINUX_PACKAGES: libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev patchelf rpm
   CARGO_TERM_COLOR: always
 
 # GitHub does not always have a Mac to give. The jobs that need one may fail: the release goes on
@@ -28,11 +29,15 @@ jobs:
           test "$(cat VERSION)" = "$version"
           cargo metadata --no-deps --locked --format-version 1 | jq -e --arg v "$version" 'all(.packages[]; .version == $v)'
           jq -e --arg v "$version" '.version == $v' npm/package.json
+          grep -A1 '^name = "owrep-app"' desktop/Cargo.toml | grep -x "version = \"$version\""
+          for package in owrep-app owrep owrep-core; do
+            grep -A1 "^name = \"$package\"" desktop/Cargo.lock | grep -x "version = \"$version\""
+          done
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: See whether the packages are out already
         id: published
         run: |
-          # A tag that runs again leaves published packages alone and does nothing more.
+          # A tag that runs again leaves published packages alone and only adds installers that are missing.
           version="${{ steps.version.outputs.version }}"
           published=true
           curl -fsS -o /dev/null "https://pypi.org/pypi/owrep/$version/json" || published=false
@@ -87,6 +92,21 @@ jobs:
           "$owr" export 1 -f txt -o - | grep "CC-BY-SA-4.0"
           "$owr" export 1 -l en -f json -o - | grep '"label": "1.1"'
           "$owr" export 1792 -f md -o - | grep "SARIT"
+          "$owr" export 2271 -f txt -o - | grep "Kanripo"
+          # The app: its page and its answers, without a window.
+          "$owr" app --no-open > address & app=$!
+          for i in $(seq 20); do grep -q http address && break; sleep 0.5; done
+          url=$(grep -o 'http://[^ ]*' address | tr -d '\r'); key="${url#*key=}"; host="${url%%/\?*}"
+          curl -fsS "$url" | grep app.js
+          curl -fsS -X POST -H "X-Owrep-Key: $key" -d '{"query":{"text":"ilyada"},"from":0,"count":3,"ui":"tr"}' "$host/call/works" | grep owr-000001
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' "$host/call/boot")" = 403
+          kill $app
+          # The shortcuts: made, found and removed again.
+          mkdir -p ~/Desktop
+          "$owr" app --shortcut | tee shortcuts
+          grep -q Added shortcuts
+          tr -d '\r' < shortcuts | sed 's/^Added //' | while read -r file; do test -e "$file"; done
+          "$owr" app --remove-shortcut | grep Removed
       - name: Build the Python wheel
         run: |
           cp README.md LICENSE python/
@@ -151,6 +171,117 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME: owrep" --generate-notes --verify-tag
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  # The app with an installer. Each system adds its own files, so one that fails does not hold up the packages.
+  desktop:
+    needs: [test, release]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.release.result == 'success' || needs.test.outputs.published == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, name: linux-x64, bundles: "deb,rpm,appimage", files: 3 }
+          - { runner: ubuntu-24.04-arm, name: linux-arm64, bundles: "deb,rpm,appimage", files: 3 }
+          - { runner: windows-latest, name: windows-x64, bundles: nsis, files: 1 }
+    runs-on: ${{ matrix.runner }}
+    name: desktop ${{ matrix.name }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v6
+      - name: See whether the release has these files already
+        id: have
+        run: |
+          have=$(gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' | grep -c "^owrep-app-.*-${{ matrix.name }}\." || true)
+          echo "$have of ${{ matrix.files }}"
+          echo "all=$([ "$have" -ge ${{ matrix.files }} ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.have.outputs.all != 'true' && runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+      - if: steps.have.outputs.all != 'true'
+        run: npm ci
+      - name: Build
+        if: steps.have.outputs.all != 'true'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm run tauri -- build --ci --bundles ${{ matrix.bundles }} -- --locked
+      - name: Add to the release
+        if: steps.have.outputs.all != 'true'
+        run: |
+          mkdir -p dist
+          find target -path '*/release/bundle/*' -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*-setup.exe' \) | while read -r file; do
+            cp "$file" "dist/owrep-app-${{ needs.test.outputs.version }}-${{ matrix.name }}.${file##*.}"
+          done
+          ls -l dist
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  # Not when a tag runs again: that is for the files that do not need a Mac.
+  desktop-macos:
+    needs: [test, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    continue-on-error: true
+    runs-on: macos-15-intel
+    name: desktop macos
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
+      - run: npm run tauri -- build --ci --bundles dmg --target universal-apple-darwin -- --locked
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="owrep-app-${{ needs.test.outputs.version }}-macos.dmg"
+          cp "$(find target -path '*/release/bundle/dmg/*.dmg' | head -1)" "$name"
+          gh release upload "$GITHUB_REF_NAME" "$name" --clobber
+
+  freebsd:
+    needs: [test, release]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.release.result == 'success' || needs.test.outputs.published == 'true') }}
+    runs-on: ubuntu-latest
+    name: desktop freebsd-x64
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: See whether the release has this file already
+        id: have
+        run: |
+          have=$(gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' | grep -c 'freebsd-x64' || true)
+          echo "all=$([ "$have" -ge 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: vmactions/freebsd-vm@v1
+        if: steps.have.outputs.all != 'true'
+        with:
+          usesh: true
+          mem: 6144
+          prepare: pkg install -y rust pkgconf ca_root_nss webkit2-gtk_41
+          run: |
+            set -e
+            cd desktop
+            cargo build --release --locked --features custom-protocol
+            mkdir -p ../dist/owrep
+            cp target/release/owrep-app ../dist/owrep/
+            rm -rf target
+      - name: Add to the release
+        if: steps.have.outputs.all != 'true'
+        run: |
+          cp desktop/freebsd/* LICENSE dist/owrep/
+          cp "desktop/icons/128x128@2x.png" dist/owrep/owrep.png
+          name="owrep-app-${{ needs.test.outputs.version }}-freebsd-x64.tar.gz"
+          tar -czf "$name" -C dist owrep
+          gh release upload "$GITHUB_REF_NAME" "$name" --clobber
 
   pypi:
     needs: release

@@ -20,6 +20,7 @@ net = ["dep:ureq"]
 csv = "1"
 dirs = "6"
 flate2 = "1"
+memchr = "2"
 quick-xml = { version = "0.38", features = ["escape-html"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }

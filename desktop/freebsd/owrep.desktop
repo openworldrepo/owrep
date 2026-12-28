@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=owrep
+Comment=Read and collect the written heritage of the world
+Exec=owrep-app
+Icon=owrep
+Categories=Education;
+Terminal=false

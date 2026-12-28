@@ -1,7 +1,11 @@
-use owrep_core::{export, parse, ExportOptions, Filter, Format, Library, Sort};
+use owrep_core::{export, parse_files, ExportOptions, Filter, Format, Library, Sort};
 
 fn library() -> Library {
     Library::open(std::env::temp_dir().join("owrep-test-home")).unwrap()
+}
+
+fn parse(source: &str) -> owrep_core::Result<Vec<owrep_core::Block>> {
+    parse_files("TEI", [source.as_bytes()])
 }
 
 #[test]
@@ -19,6 +23,10 @@ fn finds_works_in_every_script() {
         ("devlet platon", "plato-republic"),
         ("महाभारत", "vyasa-traditional-mahabharata"),
         ("mahabharata", "vyasa-traditional-mahabharata"),
+        ("論語", "confucius-analects"),
+        ("konfüçyüs", "confucius-analects"),
+        ("çehov martı", "anton-chekhov-the-seagull"),
+        ("ревизор", "nikolai-gogol-the-government-inspector"),
         ("vergilius aeneis", "p-vergilius-maro-virgil-aeneid"),
     ] {
         assert_eq!(first(query).as_deref(), Some(slug), "{query}");
@@ -42,7 +50,7 @@ fn filters_and_looks_up() {
     }
     let early = library.search("", &Filter { century: "..-6".parse().ok(), sort: Sort::Oldest, ..all() });
     assert!(early.len() > 10 && early.iter().all(|w| w.author_century.unwrap() <= -6));
-    assert_eq!(early[0].author_century, Some(-8));
+    assert_eq!(early[0].author_century, Some(-9));
     assert!(count(Filter { imprint: Some("Teubner".into()), ..all() }) > 50);
     assert!(library.search("platon -devlet", &all()).iter().all(|w| w.slug != "plato-republic"));
 
@@ -109,17 +117,22 @@ fn export_keeps_credit_and_hides_links_and_ids() {
 #[test]
 fn reads_the_texts_at_hand() {
     let Some(list) = std::env::var_os("OWREP_TEXTS") else { return };
-    for file in std::fs::read_to_string(list).unwrap().lines() {
-        let source = std::fs::read_to_string(file).unwrap();
-        match parse(&source) {
+    // A line has the format and the files of an edition, with tabs between them.
+    for line in std::fs::read_to_string(list).unwrap().lines() {
+        let mut parts = line.split('\t');
+        let format = parts.next().unwrap();
+        let files: Vec<Vec<u8>> = parts.clone().map(|f| std::fs::read(f).unwrap()).collect();
+        let name = parts.next().unwrap();
+        match parse_files(format, files.iter().map(Vec::as_slice)) {
             Ok(blocks) => {
                 let letters: usize =
                     blocks.iter().map(|b| b.text.chars().filter(|c| c.is_alphabetic()).count()).sum();
                 let labels = blocks.iter().filter(|b| b.label.is_some()).count();
                 let pages = blocks.iter().filter(|b| b.page.is_some()).count();
-                println!("{file}\t{}\t{letters}\t{labels}\t{pages}", blocks.len());
+                let longest = blocks.iter().map(|b| b.text.chars().count()).max().unwrap_or_default();
+                println!("{name}\t{}\t{letters}\t{labels}\t{pages}\t{longest}", blocks.len());
             }
-            Err(e) => println!("{file}\tERROR {e}"),
+            Err(e) => println!("{name}\tERROR {e}"),
         }
     }
 }

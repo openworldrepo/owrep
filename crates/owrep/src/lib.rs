@@ -1,4 +1,7 @@
-//! The `owrep` command line, `owr` for short. The library behind it is [`owrep_core`].
+//! The `owrep` command line, `owr` for short, and the owrep app. The library behind both is
+//! [`owrep_core`].
+
+pub mod app;
 
 use std::ffi::OsString;
 use std::fs;
@@ -12,7 +15,7 @@ use owrep_core::{
 };
 use serde_json::{json, Value};
 
-/// Search, download, convert and cite the world's written heritage.
+/// Search, read, download, convert and cite the world's written heritage.
 #[derive(Parser)]
 #[command(name = "owr", version, disable_version_flag = true, arg_required_else_help = true)]
 struct Cli {
@@ -109,10 +112,52 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Write out the highlights and notes made in the app, each with its citation
+    Notes {
+        /// Only the notes on this work
+        work: Option<String>,
+        /// txt, md, rtf for word processors, csv or json. Taken from --output if left out
+        #[arg(short, long)]
+        format: Option<String>,
+        /// apa, chicago, mla or isnad
+        #[arg(short, long, default_value = "chicago")]
+        style: Style,
+        /// Names in Turkish (tr), or the title in its own language (original)
+        #[arg(long, value_name = "LANGUAGE", default_value = "en", hide_default_value = true)]
+        names: String,
+        /// File to write [default: standard output]
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Replace an existing file
+        #[arg(long)]
+        force: bool,
+    },
     /// List the archives the catalog draws on
     Sources,
     /// Download the latest catalog
     Update,
+    /// Open the library in a window: shelves, reading, search in a text, export
+    #[command(visible_alias = "gui")]
+    App {
+        /// Open it in a tab of the default browser instead of a window of its own
+        #[arg(long)]
+        tab: bool,
+        /// Only print the address, to open it yourself
+        #[arg(long, conflicts_with = "tab")]
+        no_open: bool,
+        /// Port on this computer [default: any free one]
+        #[arg(long, default_value_t = 0, hide_default_value = true)]
+        port: u16,
+        /// Add shortcuts to the desktop and to the menu of programs, without opening the app
+        #[arg(long, conflicts_with_all = ["tab", "no_open", "remove_shortcut"])]
+        shortcut: bool,
+        /// Remove these shortcuts
+        #[arg(long, conflicts_with_all = ["tab", "no_open"])]
+        remove_shortcut: bool,
+        /// Started by a shortcut: no terminal is needed
+        #[arg(long, hide = true)]
+        from_shortcut: bool,
+    },
 }
 
 const CITATIONS: &str = "Examples:
@@ -143,7 +188,7 @@ struct FilterArgs {
     /// Only this category, such as poetry, drama or medicine. Several with commas: history,biography
     #[arg(short, long)]
     category: Option<String>,
-    /// Only this region: mediterranean, near-east or south-asia
+    /// Only this region: mediterranean, near-east, africa, europe, central-asia, south-asia or east-asia
     #[arg(short, long)]
     region: Option<String>,
     /// Only works with an edition in this language, such as grc, la, sa or en
@@ -269,7 +314,104 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> u8 {
     }
 }
 
+/// Adds the shortcuts of the app, or removes them, and says where they are.
+fn shortcuts(add: bool, json: bool) -> Result<()> {
+    use app::shortcut::{self, Place};
+    let mut files = Vec::new();
+    for place in Place::ALL {
+        if add && shortcut::file(place).is_some() {
+            files.push(shortcut::add(place, &default_home())?);
+        } else if !add {
+            files.extend(shortcut::remove(place)?);
+        }
+    }
+    let mut out = io::stdout().lock();
+    if json {
+        return print_json(&mut out, &json!({ "shortcuts": files }));
+    }
+    let word = if add { "Added" } else { "Removed" };
+    for file in &files {
+        writeln!(out, "{word} {}", file.display())?;
+    }
+    if files.is_empty() {
+        writeln!(out, "{}", if add { "There is no place for a shortcut" } else { "There was no shortcut" })?;
+    }
+    Ok(())
+}
+
+/// Writes out what the reader marked in the app.
+fn notes(
+    work: Option<String>,
+    format: Option<String>,
+    style: Style,
+    names: &str,
+    output: Option<PathBuf>,
+    force: bool,
+    json: bool,
+) -> Result<()> {
+    let unreadable = || Error::Invalid("the file with the notes could not be read".into());
+    let named = output.as_ref().and_then(|p| p.extension()?.to_str().map(str::to_lowercase));
+    let format = format.or(named).unwrap_or_else(|| if json { "json" } else { "txt" }.into());
+    if !["txt", "md", "rtf", "csv", "json"].contains(&format.as_str()) {
+        return Err(Error::Invalid(format!("unknown format \"{format}\"; use txt, md, rtf, csv or json")));
+    }
+    let work = work.map(|key| Ok(Library::open(default_home())?.work(&key)?.id.clone())).transpose();
+    let work: Option<String> = work.map_err(|e: Error| e)?;
+    let app = app::App::of_this_computer()?;
+    let notes = app.call("notes", json!({"ui": names}), &|_| ()).map_err(|_| unreadable())?;
+    let mut notes = notes["notes"].as_array().into_iter().flatten();
+    if !notes.any(|n| work.as_ref().is_none_or(|id| n["work"] == **id)) {
+        return Err(Error::NotFound("there are no notes; mark words while reading in owr app".into()));
+    }
+    let Day { year, month, day } = Day::today();
+    let args = json!({"notes": {
+        "format": format, "style": style, "ui": names, "list": "Bibliography", "work": work,
+        "day": format!("{year}-{month:02}-{day:02}"),
+    }});
+    let (name, data) = app.export(args, &|_| ()).map_err(|_| unreadable())?;
+    let target = output.map(|o| target(Some(o), name, force)).transpose()?.flatten();
+    let mut out = io::stdout().lock();
+    write_target(&mut out, target.as_deref(), &data)?;
+    match target {
+        Some(path) => report(&mut out, Some(&path), json),
+        None => Ok(()),
+    }
+}
+
+/// Closes the console that Windows opens for a program started by a shortcut.
+#[cfg(windows)]
+fn leave_terminal() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn FreeConsole() -> i32;
+    }
+    // SAFETY: takes nothing and only lets go of the console of this program.
+    unsafe { FreeConsole() };
+}
+
+#[cfg(not(windows))]
+fn leave_terminal() {}
+
 fn execute(cli: Cli) -> Result<()> {
+    if let Command::App { shortcut, remove_shortcut, .. } = cli.command {
+        if shortcut || remove_shortcut {
+            return shortcuts(shortcut, cli.json);
+        }
+    }
+    if let Command::App { tab, no_open, port, from_shortcut, .. } = cli.command {
+        if from_shortcut {
+            leave_terminal();
+        }
+        let window = match (tab, no_open) {
+            (_, true) => app::Window::None,
+            (true, _) => app::Window::Tab,
+            _ => app::Window::Own,
+        };
+        return Ok(app::serve(app::App::of_this_computer()?, port, window)?);
+    }
+    if let Command::Notes { work, format, style, names, output, force } = cli.command {
+        return notes(work, format, style, &names, output, force, cli.json);
+    }
     let mut library = Library::open(default_home())?;
     let mut out = BufWriter::new(io::stdout().lock());
     let out = &mut out;
@@ -304,8 +446,25 @@ fn execute(cli: Cli) -> Result<()> {
         }
         Command::Get { work, output } => {
             let Choice { edition, name, .. } = output.choose(&library, &work)?;
-            let target = target(output.output, format!("{name}.xml"), output.force)?;
-            write_target(out, target.as_deref(), &fs::read(library.fetch(edition)?)?)?;
+            let several = !edition.parts.is_empty();
+            let extension = if edition.format == "TEI" { "xml" } else { "txt" };
+            // An edition in several files becomes a folder.
+            let name = if several { name } else { format!("{name}.{extension}") };
+            let target = target(output.output, name, output.force)?;
+            let mut files = library.files(edition)?;
+            match target.as_deref() {
+                Some(folder) if several => {
+                    fs::create_dir_all(folder).map_err(|e| not_written(folder, e))?;
+                    for (name, data) in &files {
+                        write_target(out, Some(&folder.join(name)), data)?;
+                    }
+                }
+                target => {
+                    for (_, data) in files.drain(..) {
+                        write_target(out, target, &data)?;
+                    }
+                }
+            }
             report(out, target.as_deref(), cli.json)?;
         }
         Command::Export { work, format, output, no_links, no_ids, pages, no_notes } => {
@@ -394,6 +553,7 @@ fn execute(cli: Cli) -> Result<()> {
                 }
             }
         }
+        Command::App { .. } | Command::Notes { .. } => unreachable!("handled above"),
         Command::Update => {
             let changed = library.update()?;
             if cli.json {

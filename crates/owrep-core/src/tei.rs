@@ -88,6 +88,7 @@ struct Tei<'a> {
     kind: Kind,
     inside: bool,
     notes_open: usize,
+    phrases: usize,
     depth: u8,
     volume: Option<u32>,
     page: Option<u32>,
@@ -119,8 +120,9 @@ pub(crate) fn read(source: &str, out: &mut Vec<Block>) -> Result<()> {
     let lines = patterns().any(|p| count(p) == levels && p.rsplit('/').next().unwrap_or(p).contains("l["));
 
     let mut xml = Reader::from_str(source);
-    // Some of the older files close an element that was never opened.
+    // Some files close an element that was never opened, or close two in the wrong order.
     xml.config_mut().allow_unmatched_ends = true;
+    xml.config_mut().check_end_names = false;
     let bad = |e: quick_xml::Error| Error::Invalid(format!("the XML cannot be read: {e}"));
     let mut tei = Tei {
         out,
@@ -128,6 +130,7 @@ pub(crate) fn read(source: &str, out: &mut Vec<Block>) -> Result<()> {
         kind: Kind::Paragraph,
         inside: false,
         notes_open: 0,
+        phrases: 0,
         depth: 0,
         volume: None,
         page: None,
@@ -152,6 +155,7 @@ pub(crate) fn read(source: &str, out: &mut Vec<Block>) -> Result<()> {
                     || SKIPPED.contains(&name.as_ref())
                     || (within == b"choice" && SECOND.contains(&name.as_ref()))
                     || (within == b"abbr" && name.as_ref() == b"expan")
+                    || (name.as_ref() == b"div" && attribute(&tag, "type").as_deref() == Some("bibliography"))
                 {
                     xml.read_to_end(tag.name()).map_err(bad)?;
                 } else {
@@ -241,19 +245,25 @@ impl Tei<'_> {
         let name = tag.local_name().as_ref().to_vec();
         let mut open = Open { name, kind: self.kind, numbered: false, mark: None, interrupted: None };
         self.inside |= open.name == b"text";
+        self.phrases += usize::from(open.name == b"phr");
         if !self.inside {
             return self.open.push(open);
         }
         if open.name == b"note" {
             open.interrupted = Some((std::mem::take(&mut self.text), std::mem::take(&mut self.halves)));
             self.notes_open += 1;
-        } else if PASSAGES.contains(&open.name.as_slice()) {
+        } else if PASSAGES.contains(&open.name.as_slice()) || self.is_title(&open.name) {
             self.passage(tag, &mut open);
         } else {
             let signs = self.signs(tag, &open.name);
             open.mark = signs.map(|signs| Mark { signs, from: self.text.len(), passage: self.passages });
         }
         self.open.push(open);
+    }
+
+    /// The name of a division, which the archive of Ethiopia writes as a label.
+    fn is_title(&self, name: &[u8]) -> bool {
+        name == b"label" && self.open.last().is_some_and(|o| o.name == b"div")
     }
 
     fn passage(&mut self, tag: &BytesStart<'_>, open: &mut Open) {
@@ -264,7 +274,7 @@ impl Tei<'_> {
         }
         self.flush();
         self.kind = match open.name.as_slice() {
-            b"head" | b"titlePart" => Kind::Heading,
+            b"head" | b"titlePart" | b"label" => Kind::Heading,
             b"l" => Kind::Verse,
             b"speaker" => Kind::Speaker,
             b"stage" => Kind::Stage,
@@ -373,6 +383,10 @@ impl Tei<'_> {
     }
 
     fn close(&mut self, open: Open) {
+        if open.name == b"phr" {
+            self.phrases -= 1;
+            self.push(" ");
+        }
         if !self.inside {
             return;
         }
@@ -407,7 +421,7 @@ impl Tei<'_> {
         if name == b"cell" {
             self.text.push(' ');
         }
-        if PASSAGES.contains(&name) && self.notes_open == 0 {
+        if (PASSAGES.contains(&name) || self.is_title(name)) && self.notes_open == 0 {
             let line = self.open.last().is_some_and(|o| o.name == b"l" || o.name == b"p");
             if name == b"stage" && line {
                 return self.text.push(' ');
@@ -463,7 +477,16 @@ impl Tei<'_> {
         if !self.inside {
             return;
         }
+        // Coptic is written without spaces inside a phrase; the file has them around every word.
+        let joined;
         let mut text = text;
+        if self.phrases > 0 {
+            joined = text.split_whitespace().collect::<String>();
+            text = &joined;
+            if text.is_empty() {
+                return;
+            }
+        }
         if self.joins {
             // Only the space around the break goes, and only once a word follows.
             let rest = text.trim_start();
