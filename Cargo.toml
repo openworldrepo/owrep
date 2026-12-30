@@ -4,7 +4,7 @@ members = ["crates/owrep-core", "crates/owrep", "python"]
 default-members = ["crates/owrep-core", "crates/owrep"]
 
 [workspace.package]
-version = "0.0.3"
+version = "0.0.4"
 edition = "2021"
 rust-version = "1.92"
 license = "MIT"
@@ -13,8 +13,8 @@ repository = "https://github.com/openworldrepo/owrep"
 homepage = "https://openworldrepo.com"
 
 [workspace.dependencies]
-owrep-core = { version = "0.0.3", path = "crates/owrep-core" }
-owrep = { version = "0.0.3", path = "crates/owrep" }
+owrep-core = { version = "0.0.4", path = "crates/owrep-core" }
+owrep = { version = "0.0.4", path = "crates/owrep" }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [profile.release]

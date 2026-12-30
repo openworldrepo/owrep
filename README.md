@@ -160,9 +160,21 @@ PDF files bring their own letters for Latin, Greek, Cyrillic, Arabic, Hebrew, Sy
 
 Notes and documents are kept on your computer only, and are a part of the backup in Settings.
 
+## Keep it up to date
+
+The catalog and the program each have a command of their own:
+
+```text
+owr update             # the latest catalog
+owr upgrade            # the latest version of the program
+owr upgrade --check    # only say whether there is one
+```
+
+`owr upgrade` works with pip, pipx, uv, npm, pnpm, yarn, bun and cargo, and with a program downloaded from a release. Versions before 0.0.4 do not have it yet; upgrade those once with the tool that installed them, such as `pip install --upgrade owrep`.
+
 ## Other commands
 
-`owr list`, `owr sources`, `owr update` for the latest catalog. Add `--json` to any command for machine-readable output, and `--help` for its options.
+`owr list` and `owr sources`. Add `--json` to any command for machine-readable output, and `--help` for its options.
 
 ## Python
 

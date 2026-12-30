@@ -2,6 +2,7 @@
 //! [`owrep_core`].
 
 pub mod app;
+pub mod upgrade;
 
 use std::ffi::OsString;
 use std::fs;
@@ -170,8 +171,15 @@ enum Command {
     },
     /// List the archives the catalog draws on
     Sources,
-    /// Download the latest catalog
+    /// Download the latest catalog. The program itself is upgraded by `owr upgrade`
     Update,
+    /// Install the latest version of the program, the way it was installed
+    #[command(after_help = UPGRADES)]
+    Upgrade {
+        /// Only say whether there is a newer version
+        #[arg(long)]
+        check: bool,
+    },
     /// Open the library in a window: shelves, reading, search in a text, export
     #[command(visible_alias = "gui")]
     App {
@@ -195,6 +203,13 @@ enum Command {
         from_shortcut: bool,
     },
 }
+
+const UPGRADES: &str = "Examples:
+  owr upgrade --check
+  owr upgrade
+
+It works with pip, pipx, uv, npm, pnpm, yarn, bun and cargo, and with a program downloaded from a
+release. Your texts, notes and documents stay as they are. The catalog is updated by owr update.";
 
 const CITATIONS: &str = "Examples:
   owr cite 1
@@ -347,8 +362,13 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> u8 {
             return e.exit_code() as u8;
         }
     };
-    match execute(cli) {
-        Ok(()) => 0,
+    upgrade::tidy();
+    let done = match cli.command {
+        Command::Upgrade { check } => upgrade::run(check, cli.json),
+        _ => execute(cli).map(|()| 0),
+    };
+    match done {
+        Ok(code) => code,
         // The reader of our output went away, as in `owr list | head`.
         Err(Error::Io(e)) if e.kind() == io::ErrorKind::BrokenPipe => 0,
         Err(e) => {
@@ -720,7 +740,9 @@ fn execute(cli: Cli) -> Result<()> {
         Command::Compare { first, second, limit, from } => {
             compare(out, &library, (&first, &second), (from, limit), cli.json)?;
         }
-        Command::App { .. } | Command::Notes { .. } | Command::Docs { .. } => unreachable!("handled above"),
+        Command::App { .. } | Command::Upgrade { .. } | Command::Notes { .. } | Command::Docs { .. } => {
+            unreachable!("handled above")
+        }
         Command::Update => {
             let changed = library.update()?;
             if cli.json {
@@ -728,6 +750,9 @@ fn execute(cli: Cli) -> Result<()> {
             } else {
                 let state = if changed { "Updated to" } else { "Already up to date:" };
                 writeln!(out, "{state} catalog {}, {} works", library.version(), library.works().len())?;
+                if !changed {
+                    writeln!(out, "To upgrade the program itself: owr upgrade")?;
+                }
             }
         }
     }

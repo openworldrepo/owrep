@@ -36,6 +36,8 @@ pub use document::{Document, Manner, Paper, Pointer};
 pub use error::Error;
 pub use export::{escape, export, ExportOptions, Format};
 pub use library::{addresses, default_home, parse_files, Library, SEPARATOR};
+#[cfg(feature = "net")]
+pub use net::download;
 pub use search::{fold, Centuries, Filter, Sort};
 pub use text::{Block, Kind, Part};
 

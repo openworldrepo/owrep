@@ -19,7 +19,7 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
 });
 
 /// Downloads a file. A busy server or a dropped connection gets two more tries.
-pub(crate) fn download(url: &str) -> Result<Vec<u8>> {
+pub fn download(url: &str) -> Result<Vec<u8>> {
     let mut waits = [1, 4].into_iter();
     loop {
         match attempt(url) {
