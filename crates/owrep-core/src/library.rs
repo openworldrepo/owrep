@@ -256,7 +256,9 @@ impl Library {
     /// Downloads the latest catalog. Returns `true` if it is newer than the one in use.
     #[cfg(feature = "net")]
     pub fn update(&mut self) -> Result<bool> {
-        let latest = String::from_utf8_lossy(&download(&format!("{RAW}/VERSION"))?).trim().to_owned();
+        let latest = String::from_utf8_lossy(&download(&format!("{RAW}/{REPOSITORY}/main/VERSION"))?)
+            .trim()
+            .to_owned();
         if parts(&latest).is_none() {
             return Err(Error::Network("the catalog server sent an invalid version number".into()));
         }

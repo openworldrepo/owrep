@@ -1,6 +1,6 @@
 {
   "name": "owrep",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Search, download, convert and cite the world's written heritage: library, command line and desktop app",
   "keywords": ["classics", "greek", "latin", "chinese", "sanskrit", "drama", "corpus", "cli"],
   "homepage": "https://openworldrepo.com",

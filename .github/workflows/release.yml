@@ -88,6 +88,7 @@ jobs:
         run: |
           owr="out/${{ matrix.name }}/owr"
           "$owr" --version
+          "$owr" update
           "$owr" upgrade --check
           "$owr" search ilyada | grep owr-000001
           "$owr" export 1 -f txt -o - | grep "CC-BY-SA-4.0"

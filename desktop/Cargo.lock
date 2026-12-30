@@ -2718,7 +2718,7 @@ dependencies = [
 
 [[package]]
 name = "owrep"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "clap",
  "dirs 6.0.0",
@@ -2735,7 +2735,7 @@ dependencies = [
 
 [[package]]
 name = "owrep-app"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "owrep",
  "serde_json",
@@ -2748,7 +2748,7 @@ dependencies = [
 
 [[package]]
 name = "owrep-core"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "cosmic-text",
  "csv",
