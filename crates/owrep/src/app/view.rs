@@ -111,6 +111,8 @@ pub fn author(work: &Work, language: &str) -> String {
 
 #[derive(Serialize)]
 pub struct EditionView {
+    /// The permanent ID, or none for an edition held elsewhere.
+    id: Option<String>,
     index: usize,
     language: String,
     source: String,
@@ -162,6 +164,7 @@ pub fn details(library: &Library, work: &Work, language: &str) -> Details {
 fn edition(library: &Library, index: usize, edition: &Edition) -> EditionView {
     let text = |key: &str| edition.extra.get(key).and_then(Value::as_str).map(str::to_owned);
     EditionView {
+        id: edition.id.clone(),
         index,
         language: edition.language.clone(),
         source: edition.source_id.clone(),

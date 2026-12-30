@@ -57,7 +57,7 @@
   "license": "CC-BY-SA-4.0",
   "license_status": "verified",
   "status": "active",
-  "notes": "Chinese classics, a repository for each. Licence as stated on the website of the archive. Only texts after old prints and public collections; its Buddhist texts are left out, because they come from an archive that does not allow commercial use."
+  "notes": "Chinese classics, a repository for each. Licence as stated on the website of the archive. Only texts after old prints and public collections; its Buddhist texts are left out, because they come from an archive that does not allow commercial use, and so are three texts taken from a commercial database."
  },
  {
   "id": "esukhia",
@@ -130,5 +130,17 @@
   "license_status": "per_item",
   "status": "active",
   "notes": "Plays, a repository for each corpus. Each file states its own licence. The French corpus and Shakespeare do not allow commercial use. Plays without an open licence are left out."
+ },
+ {
+  "id": "papyri",
+  "name": "Papyri.info: literary papyri",
+  "url": "https://papyri.info",
+  "repository": "https://github.com/papyri/idp.data",
+  "version": "39a766f",
+  "content_type": "text",
+  "license": "CC-BY-3.0",
+  "license_status": "verified",
+  "status": "active",
+  "notes": "The Digital Corpus of Literary Papyri: Greek, Latin and Coptic books found on papyrus, parchment, ostraca and tablets. Only files that hold a transcription. Those that follow an edition of 1964 or later are linked."
  }
 ]

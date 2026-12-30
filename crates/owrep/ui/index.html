@@ -8,18 +8,28 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="workspace.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <nav id="nav"></nav>
-<main>
-  <section id="library"></section>
-  <section id="mine" hidden></section>
-  <section id="notes" hidden></section>
-  <section id="settings" hidden></section>
-  <section id="work" hidden></section>
-  <section id="reader" hidden></section>
-</main>
+<div id="stage">
+  <div id="groups">
+    <div class="half">
+      <main class="views">
+        <div id="pages">
+          <section id="library"></section>
+          <section id="mine" hidden></section>
+          <section id="notes" hidden></section>
+          <section id="docs" hidden></section>
+          <section id="settings" hidden></section>
+          <section id="work" hidden></section>
+        </div>
+      </main>
+    </div>
+  </div>
+  <footer id="status"></footer>
+</div>
 <dialog id="dialog"></dialog>
 <p id="toast" role="status"></p>
 </body>

@@ -1,6 +1,6 @@
 # owrep
 
-Search, read, download, convert and cite the world's written heritage from the [Open World Repo](https://github.com/openworldrepo/openworldrepo): 8,122 works in 9,269 editions, in full text. Greek, Latin and Sanskrit works, the Chinese classics, the Tibetan canon, Syriac, Coptic and Ethiopic literature, and novels and plays of Europe. On the command line, or in an app with shelves of books. The catalog is built in, so search works offline.
+Search, read, download, convert and cite the world's written heritage from the [Open World Repo](https://github.com/openworldrepo/openworldrepo): 13,348 works in 14,813 editions, in full text. Greek, Latin and Sanskrit works, Chinese literature from the classics to the Daoist canon, literary papyri, the Tibetan canon, Syriac, Coptic and Ethiopic literature, and novels and plays of Europe. On the command line, or in an app with shelves of books. The catalog is built in, so search works offline.
 
 ## Install
 
@@ -14,7 +14,7 @@ Each gives you the same program under two names, `owrep` and `owr` for short. Pr
 
 ## The app
 
-The same library in a window: shelves by century, reading, search inside a text, highlights and notes, citations, favourites and export, in twenty languages.
+A workspace for reading and writing, in twenty languages and nine looks. The library stands on shelves by century. Every text opens in a tab of its own, two of them side by side if you like, with the contents on one side and the edition, its permanent ID and its citation on the other.
 
 ```text
 owr app
@@ -27,6 +27,14 @@ It comes with every one of the packages above and needs nothing else. It opens i
 | `--tab` | Opens a tab of the default browser instead of a window |
 | `--no-open` | Only prints the address |
 | `--port N` | Uses this port instead of any free one |
+
+What it can do:
+
+- **Two texts together.** Drag a tab to the side, or press Alt S. Two editions scroll together: the app finds the passage of one in the other, whatever their numbers.
+- **Compare editions.** The differences between two editions of a work are marked word by word. Accents, punctuation and variants of a letter do not count, and Chinese is compared character by character.
+- **Write.** Documents with headings, lists, tables, quotations and footnotes. Words selected in a text go into your document with a footnote that cites their place. The bibliography writes itself, in APA, Chicago, MLA or İSNAD, and a document becomes a Word, PDF, HTML or Markdown file.
+- **Your own copy.** Copy a section into a document, change it, and see what you changed. The text in the library stays as it is.
+- **Everything from one field.** Ctrl K finds works, IDs such as `1.grc.1`, headings, documents and commands.
 
 `pip` also installs `owrep-app`, which opens it without a terminal.
 
@@ -104,6 +112,8 @@ owr export 424 -l en -f txt --no-notes
 
 Passages carry the numbers that all editions of a work share, where the file has them: `1.23` for a book and line of Homer, `1.2.3` for a book, chapter and section, `327a` for a page of Plato. In txt and md every fifth line of a poem is numbered, in json and csv every line.
 
+Papyri keep the lines of the sheet, each with its number.
+
 Conversion removes the markup of the source files and leaves the wording as it is. Square brackets hold words that the editor of the print takes out, `⟨ ⟩` words that he adds.
 
 Cite a work, or a place in it, in APA, Chicago, MLA or [İSNAD](https://www.isnadsistemi.org), or as BibTeX and RIS for Zotero and other reference managers:
@@ -116,16 +126,39 @@ owr cite 1 2 424 --style bibtex -o sources.bib
 
 Names stand as the catalog has them, and pages are those of the print behind the text: compare both with the print before you publish. `--names tr` gives Turkish names, `--names original` the title in its own language.
 
+## Compare
+
+Every edition has a permanent ID: the work, the language and a number. It can stand wherever a work is asked for, as `owr-000001.en.1` or `1.en.1`.
+
+```text
+owr show 1
+owr export 1.en.2 -f txt
+owr compare 1.en.1 1.en.2
+owr --json compare 1.en.1 1.en.2 -n 1000 > differences.json
+```
+
+`[-words-]` stand only in the first text, `{+words+}` only in the second.
+
 ## Notes
 
 Select words while reading in the app to highlight them in one of four colours or to write a note. The words can also be copied together with their citation. All notes stand on a page of their own, with a search, and are written out for word processors (`rtf`), as Markdown, as a table or as a file to load on another device. Each quotation has its citation, and the works stand at the end as a bibliography.
 
 ```text
 owr notes
-owr notes 23 --style isnad --names tr -o notes.rtf
+owr notes 1 --style isnad --names tr -o notes.rtf
 ```
 
-Notes are kept on your computer only, and are a part of the backup in Settings.
+Documents written in the app are listed and written out in the same way:
+
+```text
+owr docs
+owr docs "my article" --style isnad --names tr -o article.docx
+owr docs "my article" -f pdf
+```
+
+PDF files bring their own letters for Latin, Greek, Cyrillic, Arabic, Hebrew, Syriac, Coptic, Ethiopic, Devanagari and Tibetan. Chinese and Japanese take a typeface of your computer, and the app says so if there is none.
+
+Notes and documents are kept on your computer only, and are a part of the backup in Settings.
 
 ## Other commands
 
@@ -173,13 +206,14 @@ let works = library.search("ilyada", &Filter::default());
 
 | ID | Archive | Editions |
 | :--- | :--- | ---: |
+| `kanripo` | [Kanripo: Kanseki Repository](https://www.kanripo.org) | 5,155 |
 | `dracor` | [DraCor: Drama Corpora Project](https://dracor.org) | 3,486 |
 | `perseus` | [Perseus Digital Library](https://www.perseus.tufts.edu) | 2,131 |
 | `eltec` | [European Literary Text Collection (ELTeC)](https://www.distant-reading.net/eltec/) | 1,335 |
 | `first1kgreek` | [First Thousand Years of Greek](https://opengreekandlatin.github.io/First1KGreek/) | 1,203 |
 | `syriac` | [Digital Syriac Corpus](https://syriaccorpus.org) | 627 |
+| `papyri` | [Papyri.info: literary papyri](https://papyri.info) | 523 |
 | `betamasaheft` | [Beta maṣāḥǝft](https://betamasaheft.eu) | 141 |
-| `kanripo` | [Kanripo: Kanseki Repository](https://www.kanripo.org) | 134 |
 | `coptic` | [Coptic Scriptorium](https://copticscriptorium.org) | 114 |
 | `sarit` | [SARIT: Search and Retrieval of Indic Texts](https://sarit.indology.info) | 83 |
 | `esukhia` | [Esukhia: Derge Kangyur](https://github.com/Esukhia/derge-kangyur) | 15 |

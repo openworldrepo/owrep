@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand};
 use owrep_core::{
-    default_home, export, Centuries, Cited, Day, Edition, Error, ExportOptions, Filter, Format, Library,
-    Result, Sort, Spot, Style, Work,
+    default_home, export, stands_alone, Alignment, Centuries, Cited, Day, Edition, Error, ExportOptions,
+    Filter, Format, Library, Result, Sort, Spot, Style, Work,
 };
 use serde_json::{json, Value};
 
@@ -87,7 +87,7 @@ enum Command {
     /// Cite works in APA, Chicago, MLA or İSNAD, or for Zotero and the like as BibTeX or RIS
     #[command(after_help = CITATIONS)]
     Cite {
-        /// Work ID (owr-000001 or just 1), slug or upstream ID. Several at once
+        /// ID of a work (owr-000001 or just 1) or of an edition (owr-000001.grc.1), slug or upstream ID. Several at once
         #[arg(required = true)]
         works: Vec<String>,
         /// apa, chicago, mla, isnad, bibtex or ris [default: the first four]
@@ -132,6 +132,42 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Set two editions side by side and show where they differ
+    #[command(after_help = COMPARISONS)]
+    Compare {
+        /// Edition by its ID: owr-000001.en.1, or 1.en.1
+        first: String,
+        second: String,
+        /// Passages to show
+        #[arg(short = 'n', long, default_value_t = 20)]
+        limit: usize,
+        /// Passage of the first text to begin with
+        #[arg(long, default_value_t = 1)]
+        from: usize,
+    },
+    /// List the documents written in the app, or write one of them to a file
+    Docs {
+        /// ID of a document, or words of its title. Without it all are listed
+        document: Option<String>,
+        /// docx, pdf, html or md [default: from the file name, else docx]
+        #[arg(short, long)]
+        format: Option<String>,
+        /// Style of the citations, if the document has none of its own
+        #[arg(short, long, value_name = "STYLE", default_value = "chicago")]
+        style: Style,
+        /// Names in Turkish (tr), or the title in its own language (original)
+        #[arg(long, value_name = "LANGUAGE", default_value = "en", hide_default_value = true)]
+        names: String,
+        /// Heading of the bibliography
+        #[arg(long, value_name = "WORDS", default_value = "Bibliography")]
+        heading: String,
+        /// File to write, or - for standard output [default: named after the document]
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Replace an existing file
+        #[arg(long)]
+        force: bool,
+    },
     /// List the archives the catalog draws on
     Sources,
     /// Download the latest catalog
@@ -168,6 +204,14 @@ const CITATIONS: &str = "Examples:
 
 Names stand as the catalog has them, and page numbers are those of the print behind the text.
 Compare both with the print before you publish.";
+
+const COMPARISONS: &str = "Examples:
+  owr compare 1.en.1 1.en.2
+  owr compare owr-000001.grc.1 owr-000001.grc.2 --from 300 -n 50
+  owr --json compare 1.en.1 1.en.2 -n 1000 > differences.json
+
+Accents, punctuation and variants of a letter do not count. [-words-] stand only in the first
+text, {+words+} only in the second.";
 
 /// Any of these is enough for a search without words.
 const FILTERS: [&str; 10] =
@@ -378,6 +422,123 @@ fn notes(
     }
 }
 
+/// The edition that an ID names, or the first one with a text.
+fn edition<'a>(library: &'a Library, key: &str) -> Result<(&'a Work, &'a Edition)> {
+    let work = library.work(key)?;
+    let named = library.named_edition(work, key);
+    if named.is_none() && key.contains('.') {
+        return Err(Error::NotFound(format!("no edition with ID \"{key}\"; see owr show {}", work.id)));
+    }
+    Ok((work, named.map_or_else(|| library.edition(work, None), Ok)?))
+}
+
+fn compare(
+    out: &mut dyn Write,
+    library: &Library,
+    (first, second): (&str, &str),
+    (from, limit): (usize, usize),
+    json: bool,
+) -> Result<()> {
+    let (a, b) = (edition(library, first)?.1, edition(library, second)?.1);
+    let (a_blocks, b_blocks) = (library.read(a)?, library.read(b)?);
+    let alignment = Alignment::new(&a_blocks, &b_blocks);
+    let mut found = Vec::new();
+    let mut at = from.saturating_sub(1);
+    while at < a_blocks.len() && found.len() < limit {
+        found.extend(
+            alignment.rows(&a_blocks, &b_blocks, at, 200).into_iter().filter(owrep_core::Row::differs),
+        );
+        at += 200;
+    }
+    found.truncate(limit);
+    if json {
+        return print_json(out, &json!({ "shared": alignment.shared(), "differences": found }));
+    }
+    let name = |e: &Edition| e.id.clone().or(e.upstream_id.clone()).unwrap_or_default();
+    writeln!(out, "{:.0} % of {} stands in {}\n", alignment.shared() * 100.0, name(a), name(b))?;
+    for row in &found {
+        let block = &a_blocks[row.at];
+        let page = match (block.volume, block.page) {
+            (Some(v), Some(p)) => format!("  p. {v}/{p}"),
+            (None, Some(p)) => format!("  p. {p}"),
+            _ => String::new(),
+        };
+        let place = block.label.as_ref().map(|l| format!("  {l}")).unwrap_or_default();
+        writeln!(out, "{}{place}{page}", row.at + 1)?;
+        let mut line = String::new();
+        for part in &row.parts {
+            if part.same {
+                line += &part.a;
+            } else {
+                if !part.a.is_empty() {
+                    line += &format!("[-{}-]", part.a);
+                }
+                if !part.b.is_empty() {
+                    let more = if part.more > 0 { format!(" … {} more", part.more) } else { String::new() };
+                    line += &format!("{{+{}{more}+}}", part.b);
+                }
+            }
+            if !line.trim_end_matches(['-', '+', ']', '}']).ends_with(stands_alone) {
+                line.push(' ');
+            }
+        }
+        writeln!(out, "{}\n", line.trim_end())?;
+    }
+    if found.is_empty() {
+        writeln!(out, "No differences found")?;
+    }
+    Ok(())
+}
+
+struct DocsArgs {
+    document: Option<String>,
+    format: Option<String>,
+    style: Style,
+    names: String,
+    heading: String,
+    output: Option<PathBuf>,
+    force: bool,
+}
+
+/// Lists what the reader wrote in the app, or writes one document out.
+fn docs(args: DocsArgs, json: bool) -> Result<()> {
+    let unreadable = || Error::Invalid("the documents could not be read".into());
+    let app = app::App::of_this_computer()?;
+    let all = app.call("docs", Value::Null, &|_| ()).map_err(|_| unreadable())?;
+    let mut out = io::stdout().lock();
+    let rows: Vec<&Value> = all.as_array().into_iter().flatten().collect();
+    let text = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
+    let Some(wanted) = args.document else {
+        if json {
+            return print_json(&mut out, &all);
+        }
+        if rows.is_empty() {
+            return Err(Error::NotFound("there are no documents; write one in owr app".into()));
+        }
+        for row in rows {
+            writeln!(out, "{}  {}  ({} words)", text(row, "id"), text(row, "title"), row["words"])?;
+        }
+        return Ok(());
+    };
+    let words = owrep_core::fold(&wanted);
+    let fits = |row: &&&Value| owrep_core::fold(&text(row, "title")).contains(&words);
+    let named = rows.iter().find(|r| text(r, "id") == wanted).or_else(|| rows.iter().find(fits));
+    let id =
+        text(named.ok_or_else(|| Error::NotFound(format!("no document \"{wanted}\"; see owr docs")))?, "id");
+    let ending = args.output.as_ref().and_then(|p| p.extension()?.to_str().map(str::to_lowercase));
+    let format = args.format.or(ending).unwrap_or_else(|| "docx".into());
+    if !["docx", "pdf", "html", "md"].contains(&format.as_str()) {
+        return Err(Error::Invalid(format!("unknown format \"{format}\"; use docx, pdf, html or md")));
+    }
+    let order = json!({"document": {
+        "id": id, "paper": format, "style": args.style, "ui": args.names, "list": args.heading,
+    }});
+    let (name, data) = app.export(order, &|_| ()).map_err(|_| unreadable())?;
+    let target = target(args.output, name, args.force)?;
+    write_target(&mut out, target.as_deref(), &data)?;
+    report(&mut out, target.as_deref(), json)
+}
+
 /// Closes the console that Windows opens for a program started by a shortcut.
 #[cfg(windows)]
 fn leave_terminal() {
@@ -411,6 +572,9 @@ fn execute(cli: Cli) -> Result<()> {
     }
     if let Command::Notes { work, format, style, names, output, force } = cli.command {
         return notes(work, format, style, &names, output, force, cli.json);
+    }
+    if let Command::Docs { document, format, style, names, heading, output, force } = cli.command {
+        return docs(DocsArgs { document, format, style, names, heading, output, force }, cli.json);
     }
     let mut library = Library::open(default_home())?;
     let mut out = BufWriter::new(io::stdout().lock());
@@ -553,7 +717,10 @@ fn execute(cli: Cli) -> Result<()> {
                 }
             }
         }
-        Command::App { .. } | Command::Notes { .. } => unreachable!("handled above"),
+        Command::Compare { first, second, limit, from } => {
+            compare(out, &library, (&first, &second), (from, limit), cli.json)?;
+        }
+        Command::App { .. } | Command::Notes { .. } | Command::Docs { .. } => unreachable!("handled above"),
         Command::Update => {
             let changed = library.update()?;
             if cli.json {
@@ -633,20 +800,17 @@ fn show(out: &mut dyn Write, library: &Library, work: &Work) -> Result<()> {
     writeln!(out, "\nEditions")?;
     for (n, edition) in work.sources.iter().enumerate() {
         let size = edition.size_bytes.map(|b| format!("{:.1} MB", b as f64 / 1e6)).unwrap_or_default();
-        let id = edition.upstream_id.as_deref().unwrap_or("-");
+        // The archive behind a text of ours stands under it, in a line of its own.
+        let from = edition.upstream_id.as_deref().unwrap_or("-");
+        let id = edition.id.as_deref().unwrap_or(from);
         let role = if edition.role.as_deref() == Some("primary") { "  primary" } else { "" };
-        writeln!(
-            out,
-            "  {:>2}  {}  {}  {}  {size}  {}{role}",
-            n + 1,
-            edition.source_id,
-            edition.language,
-            id,
-            edition.license
-        )?;
+        writeln!(out, "  {:>2}  {id}  {}  {size}  {}{role}", n + 1, edition.language, edition.license)?;
         if let Some(note) = edition.extra.get("edition_note").and_then(Value::as_str) {
             let short: String = note.chars().take(NOTE).collect();
             writeln!(out, "      {short}{}", if short.len() < note.len() { "…" } else { "" })?;
+        }
+        if edition.id.is_some() {
+            writeln!(out, "      Source: {}, {from}", edition.source_id)?;
         }
     }
     Ok(())

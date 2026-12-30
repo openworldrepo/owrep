@@ -18,8 +18,10 @@ net = ["dep:ureq"]
 
 [dependencies]
 csv = "1"
+cosmic-text = "0.19"
 dirs = "6"
 flate2 = "1"
+krilla = { version = "0.8", default-features = false }
 memchr = "2"
 quick-xml = { version = "0.38", features = ["escape-html"] }
 regex = "1"

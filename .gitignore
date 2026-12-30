@@ -18,3 +18,4 @@ __pycache__/
 # Private working documents, never published
 TODO.md
 docs/*_Handoff.md
+node_modules/

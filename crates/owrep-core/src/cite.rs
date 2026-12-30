@@ -281,8 +281,12 @@ impl Cited<'_> {
         led(&ended(&(first + letters.as_str())), " ")
     }
 
-    /// The digital text itself: `Perseus Digital Library 7d430e7, tlg0012.tlg001.perseus-grc2`.
+    /// The digital text itself: its permanent ID, `owr-000001.grc.1`. Catalogs before 0.0.5 have none, and
+    /// their texts go by the name that the archive gives them: `Perseus Digital Library 7d430e7, tlg0012.tlg001.perseus-grc2`.
     fn text(&self) -> String {
+        if let Some(id) = &self.edition.id {
+            return id.clone();
+        }
         // "SARIT: Search and Retrieval of Indic Texts" is known by its short name.
         let name = self.source.map_or(self.edition.source_id.as_str(), |s| s.name.as_str());
         let mut text = name.split(':').next().unwrap_or(name).to_owned();
@@ -296,7 +300,7 @@ impl Cited<'_> {
     }
 
     pub fn url(&self) -> String {
-        format!("{ADDRESS}/{}", self.work.id)
+        format!("{ADDRESS}/{}", self.edition.id.as_ref().unwrap_or(&self.work.id))
     }
 
     fn apa(&self, spot: &Spot) -> Citation {
@@ -398,8 +402,14 @@ impl Cited<'_> {
             }
             out
         };
-        let key: String =
-            self.work.id.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        let key: String = self
+            .edition
+            .id
+            .as_ref()
+            .unwrap_or(&self.work.id)
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
         let author = self.author(self.names);
         let mut fields = Vec::new();
         if !author.is_empty() {
@@ -442,7 +452,7 @@ impl Cited<'_> {
         lines.push(("N1", self.text()));
         lines.push(("LA", self.edition.language.clone()));
         lines.push(("DB", HOME.to_owned()));
-        lines.push(("AN", self.work.id.clone()));
+        lines.push(("AN", self.edition.id.as_ref().unwrap_or(&self.work.id).clone()));
         lines.push(("UR", self.url()));
         lines.push(("Y2", format!("{}/{:02}/{:02}", read.year, read.month, read.day)));
         lines.push(("ER", String::new()));
@@ -503,12 +513,12 @@ mod tests {
         assert_eq!(note(Style::Apa), "(Homer, 1924-1925, 1.23)");
         assert_eq!(
             entry(Style::Apa),
-            "Homer. (1924-1925). Iliad (translated by Augustus Taber Murray, William Heinemann, Ltd) [Perseus Digital \
-             Library 7d430e7, tlg0012.tlg001.perseus-eng3]. Open World Repo. https://openworldrepo.com/owr-000001"
+            "Homer. (1924-1925). Iliad (translated by Augustus Taber Murray, William Heinemann, Ltd) [owr-000001.en.1]. \
+             Open World Repo. https://openworldrepo.com/owr-000001.en.1"
         );
         assert_eq!(
             note(Style::Chicago),
-            "Homer, Iliad, 1.23, Open World Repo, https://openworldrepo.com/owr-000001."
+            "Homer, Iliad, 1.23, Open World Repo, https://openworldrepo.com/owr-000001.en.1."
         );
         assert_eq!(note(Style::Mla), "(Homer 1.23)");
         assert_eq!(note(Style::Isnad), "Homeros, İlyada, 1.23.");

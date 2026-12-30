@@ -1,14 +1,16 @@
 import { save as saveText, visit } from "./bridge.js";
 import { h, button, icon, call, t, ui, speak, MENU, SCALES, GROUPS, category, century, when, editionName, plainNote, groupOf, inLanguage, languageName, megabytes, number, report, toast } from "./lib.js";
 import { cover, row, spine } from "./books.js";
-import { reader } from "./reader.js";
 import { lasting } from "./share.js";
 import { citing } from "./cite.js";
 import { notes } from "./notes.js";
+import { documents } from "./docs.js";
+import { follow, theming, wear } from "./themes.js";
 import { known, settings } from "./settings.js";
+import { workspace } from "./workspace.js";
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["library", "mine", "notes", "settings", "work", "reader"];
+const VIEWS = ["library", "mine", "notes", "docs", "settings", "work"];
 const PER_SHELF = 40;
 const PER_LIST = 60;
 const FEW = 12;
@@ -25,7 +27,7 @@ let detailed = false;
 function plainSearch() {
   return { id: null, title: null, author: null, imprint: null, source: null, from: null, to: null, saved: false, sort: null };
 }
-let open = null;
+let desk;
 
 // The reader's shelf and settings, written a moment after the last change.
 let writing;
@@ -38,8 +40,9 @@ function save(read) {
 }
 
 function dress() {
-  document.documentElement.dataset.theme = state.theme;
+  wear(state.theme);
   document.documentElement.style.fontSize = `${SCALES[state.scale] * 100}%`;
+  desk?.redress();
 }
 
 // ---- Library ----
@@ -239,7 +242,9 @@ async function recent(count) {
 async function mine() {
   const kept = await call("shelf");
   const [reading, favourites, works] = await Promise.all([recent(40), call("rows", { ids: state.favourites, ui }), call("rows", { ids: [...new Set(kept.editions.map((e) => e.id))], ui })]);
-  const parts = [reading];
+  const tabs = desk.open();
+  // Where there is no room for the tabs, this is the way back to them.
+  const parts = [tabs.length ? h("section.tabs-here", {}, h("h2", {}, t.desk.tabs), h("div.actions", {}, tabs.map((x) => h("button.plain", { type: "button", onclick: () => desk.go(x) }, icon({ r: "text", d: "docs", c: "compare" }[x.key[0]]), h("span", { dir: "auto" }, x.name))))) : null, reading];
   if (favourites.length) parts.push(h("section.shelf", {}, h("header", {}, h("h2", {}, t.fav), h("span", {}, number(favourites.length))), h("div.board.wrap", {}, favourites.map(spine))));
   if (works.length) parts.push(h("section", {}, h("h2", {}, t.kept), h("p.count", {}, t.room.replace("{n}", megabytes(kept.bytes))), h("div.rows", {}, works.map((w) => row(w)))));
   const some = parts.filter(Boolean);
@@ -290,6 +295,7 @@ async function work(id) {
       h("section", {}, h("header.line", {}, h("h2", {}, t.editions), filter), table),
       w.related.length ? h("section", {}, h("h2", {}, t.related), h("div.rows", {}, w.related.map((r) => row(r.work, (r.incoming ? t.r_by : t.r_to)[r.kind])))) : null));
   section.scrollTop = 0;
+  return w.title;
 }
 
 function edition(w, e, name) {
@@ -321,6 +327,7 @@ function edition(w, e, name) {
   draw();
   return h("div.edition", { "data-language": e.language },
     h("div", {},
+      e.id ? h("b.eid", { dir: "ltr" }, e.id) : null,
       h("strong", {}, name, h("small", {}, megabytes(e.size))),
       e.note ? h("p", { dir: "auto" }, plainNote(e.note)) : null,
       h("details.from", {}, h("summary", {}, t.src),
@@ -362,45 +369,45 @@ function exporting(w, e) {
 async function refresh(what) {
   if (what === "dress") dress();
   if (what === "names") navigation();
+  if (what === "words") desk.reopen();
   if (what === "catalog") info = await call("boot");
   if (what === "library" || what === "catalog") await library();
 }
 
 // ---- Moving around ----
 
+const title = (view) => ({ library: t.lib, notes: t.notes.notes, docs: t.desk.docs })[view] ?? t[view];
+
 function navigation() {
-  const link = (view, address) => h("a", { href: address, "data-to": view }, icon(view), h("span", {}, view === "notes" ? t.notes.notes : t[view === "library" ? "lib" : view]));
+  const link = (view, address) => h("a", { href: address, "data-to": view, title: title(view) }, icon(view), h("span", {}, title(view)));
   $("nav").replaceChildren(h("a.brand", { href: "#/", "aria-hidden": "true", tabindex: "-1" }, h("img", { src: "icon.svg", alt: "" }), h("span", {}, "owrep")),
-    link("library", "#/"), link("mine", "#/mine"), link("notes", "#/notes"), link("settings", "#/settings"));
+    link("library", "#/"), link("mine", "#/mine"), link("notes", "#/notes"), link("docs", "#/docs"), h("i.push"),
+    h("button.look-button", { type: "button", title: t.theme, onclick: () => theming({ state, save, dress }) }, icon("theme"), h("span", {}, t.theme)), link("settings", "#/settings"));
 }
 
 let cameFrom = "library";
 async function go() {
-  const [, view = "", a, b, at] = location.hash.split("/");
-  const name = { "": "library", w: "work", r: "reader" }[view] ?? view;
-  open?.close();
-  open = null;
   if ($("dialog").open) $("dialog").close();
+  if (desk.follow(location.hash)) return;
+  const address = location.hash || "#/";
+  const [, view = "", a] = address.split("/");
+  const name = { "": "library", w: "work" }[view] ?? view;
+  let said = title(name);
   try {
+    if (!VIEWS.includes(name)) throw "failed";
     if (name === "mine") await mine();
     if (name === "notes") await notes($("notes"), { state, save });
+    if (name === "docs") await documents($("docs"));
     if (name === "settings") settings($("settings"), a, { state, info, save, refresh });
-    if (name === "work") await work(decodeURIComponent(a));
-    if (name === "reader") {
-      const id = decodeURIComponent(a);
-      const edition = Number(b);
-      const w = await call("work", { id, ui });
-      const start = at !== undefined ? Number(at) : state.recent.find((r) => r.id === id && r.edition === edition)?.at ?? 0;
-      open = reader($("reader"), { state, save, work: w, edition, start });
-    }
+    if (name === "work") said = await work(decodeURIComponent(a));
   } catch (error) {
     report(error);
     if (name !== "library") location.replace("#/");
     return;
   }
   for (const v of VIEWS) $(v).hidden = v !== name;
-  document.body.dataset.view = name;
-  if (name !== "work" && name !== "reader") cameFrom = name;
+  if (name !== "work") cameFrom = name;
+  desk.home(name, said, address);
   for (const link of document.querySelectorAll("[data-to]")) {
     if (link.dataset.to === cameFrom) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -410,8 +417,7 @@ async function go() {
 addEventListener("hashchange", go);
 addEventListener("keydown", (event) => {
   // A dialog closes by itself; the page under it stays.
-  if ($("dialog").open) return;
-  if (open) return open.key(event);
+  if ($("dialog").open || !desk.isHome() || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) {
     event.preventDefault();
     const focus = () => document.querySelector(".search input").focus();
@@ -436,7 +442,9 @@ addEventListener("click", (event) => {
   const wanted = state.language ?? navigator.languages.map((l) => l.split("-")[0]).find((l) => l in MENU) ?? "en";
   await speak(wanted in MENU ? wanted : "en");
   document.body.classList.toggle("mobile", info.mobile);
+  follow(() => state.theme);
   navigation();
+  desk = workspace({ state, save, dress, info, pages: $("pages") });
   await library();
   if (location.hash.length < 3) {
     const last = state.recent[0];

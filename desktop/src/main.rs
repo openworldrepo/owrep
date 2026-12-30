@@ -61,6 +61,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // The window opens as large as the screen, and after that as it was left.
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(app)
         .invoke_handler(tauri::generate_handler![call, export])
         .run(tauri::generate_context!())

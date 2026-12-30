@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use owrep_core::{fold, Block, Kind, Part};
+use owrep_core::{fold, Block, Kind, Part, Spot};
 use serde::Serialize;
 
 /// Matches given for one search in a text.
@@ -64,6 +64,15 @@ impl Text {
                 s: &b.hemistichs,
             })
             .collect()
+    }
+
+    /// The first passage of a printed page, or the one with a number.
+    pub fn spot(&self, spot: &Spot) -> Option<usize> {
+        self.blocks.iter().position(|b| match (spot.page, &spot.label) {
+            (Some(page), _) => b.page == Some(page) && (spot.volume.is_none() || b.volume == spot.volume),
+            (None, Some(label)) => b.label.as_ref() == Some(label),
+            (None, None) => false,
+        })
     }
 
     pub fn contents(&self) -> Vec<Place> {

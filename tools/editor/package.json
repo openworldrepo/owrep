@@ -1,0 +1,25 @@
+{
+  "name": "owrep-editor",
+  "private": true,
+  "description": "Packs ProseMirror into crates/owrep/ui/prosemirror.js: npm ci && npm run build",
+  "scripts": {
+    "build": "esbuild prosemirror.js --bundle --minify --format=esm --target=safari15,chrome100 --legal-comments=none --outfile=../../crates/owrep/ui/prosemirror.js"
+  },
+  "dependencies": {
+    "prosemirror-commands": "1.7.3",
+    "prosemirror-dropcursor": "1.8.4",
+    "prosemirror-gapcursor": "1.4.1",
+    "prosemirror-history": "1.5.3",
+    "prosemirror-inputrules": "1.7.0",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "1.26.0",
+    "prosemirror-schema-list": "1.6.1",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-tables": "1.8.5",
+    "prosemirror-transform": "1.14.0",
+    "prosemirror-view": "1.46.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

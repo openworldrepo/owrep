@@ -309,7 +309,7 @@ fn alive(shared: &Shared, request: Request) -> io::Result<()> {
 fn open_window(address: &str) -> bool {
     browsers().into_iter().any(|browser| {
         let mut command = Command::new(browser);
-        command.arg(format!("--app={address}")).arg("--window-size=1240,820");
+        command.arg(format!("--app={address}")).arg("--start-maximized");
         command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
     })
 }

@@ -89,6 +89,8 @@ struct Tei<'a> {
     inside: bool,
     notes_open: usize,
     phrases: usize,
+    /// A papyrus, where every line of the sheet is a passage.
+    papyrus: bool,
     depth: u8,
     volume: Option<u32>,
     page: Option<u32>,
@@ -131,6 +133,7 @@ pub(crate) fn read(source: &str, out: &mut Vec<Block>) -> Result<()> {
         inside: false,
         notes_open: 0,
         phrases: 0,
+        papyrus: header.contains("type=\"dclp\"") || header.contains("type=\"ddb-filename\""),
         depth: 0,
         volume: None,
         page: None,
@@ -249,6 +252,10 @@ impl Tei<'_> {
         if !self.inside {
             return self.open.push(open);
         }
+        // The heading has the volume and its year side by side.
+        if self.papyrus && open.name == b"date" {
+            self.text.push(' ');
+        }
         if open.name == b"note" {
             open.interrupted = Some((std::mem::take(&mut self.text), std::mem::take(&mut self.halves)));
             self.notes_open += 1;
@@ -345,6 +352,17 @@ impl Tei<'_> {
                     (self.volume, self.page) = (volume, Some(page));
                 }
                 self.joins |= joins;
+            }
+            b"lb" if self.papyrus && self.notes_open == 0 && self.kind != Kind::Heading => {
+                // A word that goes on in the next line.
+                if joins && !self.text.trim().is_empty() {
+                    self.text.truncate(self.text.trim_end().len());
+                    self.text.push('-');
+                }
+                self.flush();
+                self.kind = Kind::Verse;
+                let path = self.path.iter().cloned().chain(number(tag));
+                self.label = Some(path.collect::<Vec<_>>().join(".")).filter(|l| !l.is_empty());
             }
             b"lb" | b"cb" | b"milestone" if joins => self.joins = true,
             b"lb" | b"cb" => self.push(" "),
@@ -591,6 +609,20 @@ mod tests {
         let lines: Vec<_> = lines.iter().map(|l| l.2.as_str()).collect();
         assert_eq!(lines, ["[one]", "[two]", "three"]);
         assert_eq!(text("<quote><l>one</l></quote><p>two</p>").len(), 2);
+    }
+
+    #[test]
+    fn keeps_the_lines_of_a_papyrus() {
+        let sheet = r#"<TEI><teiHeader><idno type="dclp">1</idno></teiHeader><text><body><head><title>P.Ryl. 1 44</title><date>1911</date></head>
+            <div type="edition"><div type="textpart" n="i"><ab><lb n="1"/>μῆνιν <supplied>ἄει<lb n="2" break="no"/>δε</supplied> θεά</ab></div></div></body></text></TEI>"#;
+        assert_eq!(
+            seen(sheet),
+            [
+                passage(Kind::Heading, "", "P.Ryl. 1 44 1911"),
+                passage(Kind::Verse, "i.1", "μῆνιν ⟨ἄει-⟩"),
+                passage(Kind::Verse, "i.2", "⟨δε⟩ θεά"),
+            ]
+        );
     }
 
     #[test]

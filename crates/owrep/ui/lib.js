@@ -46,6 +46,23 @@ const PATHS = {
   link: "M4 5h16v11H4zM9 20h6M12 16v4M9.500 12.500l5-5M10.500 7.500h4v4",
   keys: "M3 6.500h18v11H3zM6.500 10h.01M10 10h.01M13.500 10h.01M17 10h.01M8 14h8",
   info: "M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM12 11v5.500M12 7.700v.01",
+  pen: "M14.500 4.500l5 5L9 20H4v-5zM12 7l5 5",
+  plus: "M12 5v14M5 12h14",
+  docs: "M6 3.500h8l4.500 4.500v12.500H6zM13.500 3.500V8.500h5M9 12.500h6.500M9 16h6.500",
+  compare: "M3.500 4.500h7v15h-7zM13.500 4.500h7v15h-7zM6 8.500h2M6 12h2M16 8.500h2M16 15.500h2",
+  split: "M3.500 4.500h17v15h-17zM12 4.500v15",
+  theme: "M12 3.500a8.500 8.500 0 1 0 0 17zM12 3.500a8.500 8.500 0 0 1 0 17M12 8.500h5M12 12h8M12 15.500h5",
+  undo: "M8.500 5 4.500 9l4 4M5 9h9a5.500 5.500 0 0 1 0 11h-4",
+  redo: "M15.500 5l4 4-4 4M19 9h-9a5.500 5.500 0 0 0 0 11h4",
+  al_start: "M4 6h16M4 10h10M4 14h16M4 18h10",
+  al_center: "M4 6h16M7 10h10M4 14h16M7 18h10",
+  al_end: "M4 6h16M10 10h10M4 14h16M10 18h10",
+  al_justify: "M4 6h16M4 10h16M4 14h16M4 18h16",
+  rtl: "M11 4.500v11M15 4.500v11M18 4.500h-8a3.300 3.300 0 0 0 0 6.600h1M20 19H5M8 16.500 5 19l3 2.500",
+  bullets: "M9.500 6H20M9.500 12H20M9.500 18H20M5 6h.01M5 12h.01M5 18h.01",
+  numbers: "M10 6h10M10 12h10M10 18h10M4.500 4.500 6 4v4.500M4.200 15.500c.6-1.200 2.700-1 2.500.5-.1 1-2.500 2.300-2.500 3.300h2.600",
+  table: "M3.500 5h17v14h-17zM3.500 10h17M3.500 14.500h17M9.500 5v14M15 5v14",
+  line: "M4 12h16M8 7h8M8 17h8",
   shelves: "M3 11h18M3 21h18M5.500 11V4M9 11V4M12.500 11V6M5.500 21v-7M9 21v-6M14 21v-7M18 21v-7",
 };
 
@@ -181,3 +198,8 @@ export const editionName = (edition, all) => (all.filter((e) => e.language === e
 
 /** What the catalogue says about an edition, without addresses. */
 export const plainNote = (note) => note.replace(/https?:\/\/\S+\s*\|?\s*/g, "");
+
+/** Chinese and Japanese put no space between words, so each character counts as one. Tibetan has a sign between syllables. */
+const ALONE = /[\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{3ffff}]/gu;
+export const standsAlone = (text) => text.trimEnd().match(/.$/u)?.[0].match(ALONE) !== null && text.length > 0;
+export const countWords = (text) => (text.match(ALONE)?.length ?? 0) + text.replace(ALONE, " ").split(/[\s\u0f0b-\u0f14]+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;

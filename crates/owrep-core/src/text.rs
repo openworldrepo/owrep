@@ -41,4 +41,20 @@ pub struct Block {
     pub hemistichs: Vec<String>,
 }
 
+impl Block {
+    /// A plain paragraph without a place in a print.
+    pub fn paragraph(text: impl Into<String>) -> Block {
+        Block {
+            kind: Kind::Paragraph,
+            level: 0,
+            part: Part::Main,
+            volume: None,
+            page: None,
+            label: None,
+            text: text.into(),
+            hemistichs: Vec::new(),
+        }
+    }
+}
+
 pub(crate) const HEMISTICH_GAP: &str = "\u{2003}\u{2003}";

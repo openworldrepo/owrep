@@ -13,6 +13,7 @@
         "title": "owrep",
         "width": 1240,
         "height": 820,
+        "maximized": true,
         "minWidth": 340,
         "minHeight": 480
       }

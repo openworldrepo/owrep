@@ -1,6 +1,7 @@
 //! The owrep app. [`App`] answers the page in `ui/`; [`serve`] shows that page in a window of the
 //! browser that is already on the computer. The installers in `desktop/` use the same [`App`].
 
+mod docs;
 mod net;
 pub mod notes;
 mod server;
@@ -15,13 +16,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use owrep_core::{
-    export as write_text, Centuries, Cited, Edition, ExportOptions, Filter, Format, Library, Sort, Spot,
-    Style, Work,
+    export as write_text, Alignment, Block, Centuries, Cited, Document, Edition, ExportOptions, Filter,
+    Format, Library, Manner, Sort, Spot, Style, Work,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use docs::{CitesArgs, Doc, Docs, WriteArgs};
 use net::Failure;
 use notes::{Note, Notes, Paper};
 pub use server::{serve, Window};
@@ -59,12 +61,28 @@ pub struct App {
     /// Where the reader's shelf, places and settings are kept.
     state: PathBuf,
     mobile: bool,
-    text: Mutex<Option<Arc<Text>>>,
+    /// Texts on the screen, the last used at the end.
+    texts: Mutex<Vec<Arc<Text>>>,
+    /// The last comparison, so that its next passages do not begin anew.
+    compared: Mutex<Option<Compared>>,
+    docs: Docs,
     /// The last list of works, so the next page of it does not search again.
     list: Mutex<Option<(Query, Vec<&'static Work>)>>,
     downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
     notes: Mutex<Notes>,
 }
+
+/// Two texts set side by side.
+#[derive(Clone)]
+struct Compared {
+    names: (String, String),
+    a: Arc<Text>,
+    b: Arc<Text>,
+    alignment: Arc<Alignment>,
+}
+
+/// Texts kept in memory at a time.
+const OPEN: usize = 6;
 
 #[derive(Deserialize, Clone, PartialEq, Default)]
 struct Query {
@@ -166,6 +184,7 @@ struct ExportArgs {
 /// Words that were marked in the open text.
 #[derive(Deserialize)]
 struct Marked {
+    text: String,
     at: usize,
     from: usize,
     to_at: usize,
@@ -216,9 +235,11 @@ impl App {
         Ok(App {
             library: RwLock::new(library),
             notes: Mutex::new(Notes(state.with_file_name("notes.json"))),
+            docs: Docs(state.with_file_name("documents")),
             state,
             mobile,
-            text: Mutex::default(),
+            texts: Mutex::default(),
+            compared: Mutex::default(),
             list: Mutex::default(),
             downloads: Mutex::default(),
         })
@@ -272,9 +293,13 @@ impl App {
             }
             "passages" => {
                 let (from, count) = (read(args["from"].clone())?, read(args["count"].clone())?);
-                give(self.current()?.passages(from, count))
+                give(self.current(&args)?.passages(from, count))
             }
-            "find" => give(self.current()?.find(&word(&args, "query")?)),
+            "find" => give(self.current(&args)?.find(&word(&args, "query")?)),
+            "spot" => {
+                let spot: Spot = read(args["spot"].clone())?;
+                give(self.current(&args)?.spot(&spot))
+            }
             "shelf" => self.shelf(),
             "remove" => {
                 let Chosen { id, edition } = read(args)?;
@@ -299,7 +324,7 @@ impl App {
                 let notes: Vec<_> = notes.iter().map(|n| notes::shown(self.library(), n)).collect();
                 Ok(json!({ "works": works, "notes": notes }))
             }
-            "notes_here" => self.notes_here(),
+            "notes_here" => self.notes_here(&args),
             "note_add" => self.add_note(read(args)?),
             "note_change" => self.change_note(&word(&args, "note")?, &args),
             "note_remove" => {
@@ -314,6 +339,34 @@ impl App {
                 let new = new.into_iter().filter_map(|n| serde_json::from_value::<Note>(n).ok()).collect();
                 give(self.notes()?.merge(new).map_err(|_| FAILED)?)
             }
+            "docs" => give(self.docs.all().iter().map(Doc::row).collect::<Vec<_>>()),
+            "doc" => give(self.docs.read(&word(&args, "id")?).map_err(|_| FAILED)?),
+            "doc_save" => {
+                let doc = self.docs.save(read(args["doc"].clone())?).map_err(|_| "unwritable")?;
+                Ok(json!({ "id": doc.id, "created": doc.created, "changed": doc.changed }))
+            }
+            "doc_remove" => self.docs.remove(&word(&args, "id")?).map(|()| Value::Null).map_err(|_| FAILED),
+            "docs_load" => {
+                let docs: Vec<Value> = read(args["docs"].clone())?;
+                let docs = docs.into_iter().filter_map(|d| serde_json::from_value::<Doc>(d).ok()).collect();
+                give(self.docs.load(docs).map_err(|_| "unwritable")?)
+            }
+            "doc_cites" => {
+                let CitesArgs { cites, style, ui } = read(args)?;
+                let manner = Manner { library: self.library(), style, names: &ui, bibliography: None };
+                let notes: Vec<_> = cites.iter().map(|c| manner.cite(c).map(|(note, _)| note)).collect();
+                Ok(json!({ "inline": manner.is_inline(), "notes": notes, "entries": manner.entries(&cites) }))
+            }
+            "doc_lacking" => give(self.document(&read(args["document"].clone())?)?.1.lacking()),
+            "compare" => {
+                let compared = self.compared(&args)?;
+                let (from, count) = (read(args["from"].clone())?, read(args["count"].clone())?);
+                let Compared { a, b, alignment, .. } = &compared;
+                let rows = alignment.rows(&a.blocks, &b.blocks, from, count);
+                Ok(json!({ "total": a.blocks.len(), "shared": alignment.shared(), "rows": rows }))
+            }
+            "differ" => self.differ(&args),
+            "align" => give(self.compared(&args)?.alignment.counterpart(read(args["at"].clone())?)),
             "folder" => {
                 let folder = self.library().home();
                 fs::create_dir_all(folder).map_err(|_| FAILED)?;
@@ -400,8 +453,8 @@ impl App {
     }
 
     /// The notes on the open text, at the places where their words are now.
-    fn notes_here(&self) -> Answer<Value> {
-        let text = self.current()?;
+    fn notes_here(&self, args: &Value) -> Answer<Value> {
+        let text = self.current(args)?;
         let (work, edition) = self.open_edition(&text)?;
         let key = notes::edition_key(edition);
         let mut here = self.notes()?.read().map_err(|_| FAILED)?;
@@ -416,9 +469,9 @@ impl App {
     }
 
     fn add_note(&self, marked: Marked) -> Answer<Value> {
-        let text = self.current()?;
+        let text = self.text(&marked.text)?;
         let (work, edition) = self.open_edition(&text)?;
-        let Marked { at, from, to_at, to, color } = marked;
+        let Marked { at, from, to_at, to, color, .. } = marked;
         let quote = notes::quote(&text.blocks, (at, from), (to_at, to)).ok_or(FAILED)?;
         let mut id = [0; 8];
         getrandom::fill(&mut id).map_err(|_| FAILED)?;
@@ -509,19 +562,119 @@ impl App {
     /// Downloads a text if needed and opens it for reading.
     fn open_text(&self, id: &str, edition: usize, progress: Progress) -> Answer<Arc<Text>> {
         let key = format!("{id}/{edition}");
-        if let Some(open) = self.text.lock().map_err(|_| FAILED)?.as_ref().filter(|t| t.key == key) {
-            return Ok(open.clone());
+        {
+            let mut texts = self.texts.lock().map_err(|_| FAILED)?;
+            if let Some(place) = texts.iter().position(|t| t.key == key) {
+                let text = texts.remove(place);
+                texts.push(text.clone());
+                return Ok(text);
+            }
         }
         let (_, chosen) = self.edition(id, edition)?;
         self.bring(&key, chosen, progress)?;
         let blocks = self.library().read(chosen).map_err(|_| "unreadable")?;
         let text = Arc::new(Text::new(key, blocks));
-        *self.text.lock().map_err(|_| FAILED)? = Some(text.clone());
+        let mut texts = self.texts.lock().map_err(|_| FAILED)?;
+        texts.push(text.clone());
+        let old = texts.len().saturating_sub(OPEN);
+        texts.drain(..old);
         Ok(text)
     }
 
-    fn current(&self) -> Answer<Arc<Text>> {
-        self.text.lock().map_err(|_| FAILED)?.clone().ok_or(FAILED)
+    /// An open text by the name the page has for it, `owr-000001/0`. One that had to make room is
+    /// opened again.
+    fn text(&self, name: &str) -> Answer<Arc<Text>> {
+        let (id, index) = name.rsplit_once('/').ok_or(FAILED)?;
+        self.open_text(id, index.parse().map_err(|_| FAILED)?, &|_| ())
+    }
+
+    fn current(&self, args: &Value) -> Answer<Arc<Text>> {
+        self.text(&word(args, "text")?)
+    }
+
+    /// The two sides of a comparison: texts of the library, or a document of the reader and the
+    /// passages it was copied from.
+    fn compared(&self, args: &Value) -> Answer<Compared> {
+        let names = (word(args, "a")?, word(args, "b")?);
+        // A document may have changed since.
+        let kept = !names.1.starts_with("doc:");
+        if let Some(last) =
+            self.compared.lock().map_err(|_| FAILED)?.as_ref().filter(|c| kept && c.names == names)
+        {
+            return Ok(last.clone());
+        }
+        let side = |name: &str, blocks: Vec<Block>| Arc::new(Text::new(name.to_owned(), blocks));
+        let (a, b) = if let Some(id) = names.1.strip_prefix("doc:") {
+            let doc = self.docs.read(id).map_err(|_| FAILED)?;
+            let origin = doc.origin.as_ref().ok_or(FAILED)?;
+            let text = self.text(&self.origin(origin)?)?;
+            let to = origin.to.min(text.blocks.len());
+            let part = text.blocks.get(origin.from..to).ok_or(FAILED)?.to_vec();
+            (side(&names.0, part), side(&names.1, doc.blocks()))
+        } else {
+            (self.text(&names.0)?, self.text(&names.1)?)
+        };
+        let alignment = Arc::new(Alignment::new(&a.blocks, &b.blocks));
+        let compared = Compared { names, a, b, alignment };
+        if kept {
+            *self.compared.lock().map_err(|_| FAILED)? = Some(compared.clone());
+        }
+        Ok(compared)
+    }
+
+    /// The name of the text that a document was copied from, where the catalog has it now.
+    fn origin(&self, origin: &docs::Origin) -> Answer<String> {
+        let (id, _) = origin.text.rsplit_once('/').ok_or(FAILED)?;
+        let work = self.library().work(id).map_err(|_| FAILED)?;
+        let place =
+            origin.edition.as_ref().and_then(|e| work.sources.iter().position(|s| s.id.as_ref() == Some(e)));
+        Ok(place.map_or_else(|| origin.text.clone(), |n| format!("{}/{n}", work.id)))
+    }
+
+    /// The next passage that differs, forward or back; `null` if there is none.
+    fn differ(&self, args: &Value) -> Answer<Value> {
+        const STEP: usize = 40;
+        let Compared { a, b, alignment, .. } = self.compared(args)?;
+        let (mut from, back) = (read::<usize>(args["from"].clone())?, args["by"].as_i64() == Some(-1));
+        loop {
+            if back {
+                let start = from.saturating_sub(STEP);
+                let rows = alignment.rows(&a.blocks, &b.blocks, start, from - start);
+                if let Some(row) = rows.iter().rev().find(|r| r.differs()) {
+                    return give(row.at);
+                }
+                if start == 0 {
+                    return Ok(Value::Null);
+                }
+                from = start;
+            } else {
+                if from >= a.blocks.len() {
+                    return Ok(Value::Null);
+                }
+                let rows = alignment.rows(&a.blocks, &b.blocks, from, STEP);
+                if let Some(row) = rows.iter().find(|r| r.differs()) {
+                    return give(row.at);
+                }
+                from += STEP;
+            }
+        }
+    }
+
+    /// A document of the reader, ready to be written, with its title.
+    fn document(&self, args: &WriteArgs) -> Answer<(Doc, Document)> {
+        let doc = self.docs.read(&args.id).map_err(|_| FAILED)?;
+        let list = doc.bibliography.then_some(args.list.as_str());
+        let style = doc.style.unwrap_or(args.style);
+        let manner = Manner { library: self.library(), style, names: &args.ui, bibliography: list };
+        let document = Document::read(&doc.title, &doc.tree, manner);
+        Ok((doc, document))
+    }
+
+    /// Writes a document as a file.
+    fn write_doc(&self, args: &WriteArgs) -> Answer<(String, Vec<u8>)> {
+        let (doc, document) = self.document(args)?;
+        let data = document.write(args.paper).map_err(|_| FAILED)?;
+        Ok((format!("{}.{}", docs::file_name(&doc.title), args.paper.extension()), data))
     }
 
     /// The editions on this device and the room they take.
@@ -548,7 +701,11 @@ impl App {
             let state = fs::read(&self.state).map_err(|_| FAILED)?;
             let mut state: Value = serde_json::from_slice(&state).map_err(|_| FAILED)?;
             state["notes"] = give(self.notes()?.read().map_err(|_| FAILED)?)?;
+            state["documents"] = give(self.docs.all())?;
             return Ok(("owrep-backup.json".into(), state.to_string().into_bytes()));
+        }
+        if args["document"].is_object() {
+            return self.write_doc(&read(args["document"].clone())?);
         }
         if args["notes"].is_object() {
             return self.write_notes(&read(args["notes"].clone())?);

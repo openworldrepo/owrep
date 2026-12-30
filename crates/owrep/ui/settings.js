@@ -1,21 +1,24 @@
 // The settings: a list of topics at the side, one topic at a time beside it.
 import { save as saveFile } from "./bridge.js";
+import { THEMES, themes } from "./themes.js";
 import { h, icon, call, t, ui, speak, MENU, dressText, languageName, megabytes, number, report, toast, FACES, LINES, SCALES, SIZES, WIDTHS } from "./lib.js";
 
 export const FIRST = {
   language: null, theme: "auto", scale: 1, start: "library", view: "shelves",
   size: 1, lines: 1, width: 1, face: "alegreya", paper: "auto", justify: false, pages: true,
   export: { format: "txt", links: true, ids: true, pages: false, notes: true }, cite: null,
+  // The workspace: open tabs, the width of its parts, and what is shown of them.
+  desk: { side: true, facts: true, side_w: 300, facts_w: 300, split: 0.5, together: false, paper: "docx", tabs: [], active: [] },
 };
 
 /** What a saved state or a backup holds, without anything this program does not know. */
 export function known(saved) {
-  const state = { ...FIRST, favourites: [], recent: [] };
+  const state = { ...FIRST, desk: { ...FIRST.desk }, favourites: [], recent: [] };
   if (!saved || typeof saved !== "object") return state;
   const among = (key, values) => { if (values.includes(saved[key])) state[key] = saved[key]; };
   const flag = (key) => { if (typeof saved[key] === "boolean") state[key] = saved[key]; };
   if (saved.language in MENU) state.language = saved.language;
-  among("theme", ["auto", "light", "dark"]);
+  among("theme", THEMES);
   among("cite", ["apa", "chicago", "mla", "isnad", "bibtex", "ris"]);
   among("start", ["library", "mine", "last"]);
   among("view", ["shelves", "list"]);
@@ -25,6 +28,12 @@ export function known(saved) {
   ["justify", "pages"].forEach(flag);
   const out = saved.export ?? {};
   state.export = { format: ["txt", "md", "json", "csv"].includes(out.format) ? out.format : "txt", links: out.links !== false, ids: out.ids !== false, pages: out.pages === true, notes: out.notes !== false };
+  const desk = saved.desk ?? {};
+  for (const key of ["side", "facts", "together"]) if (typeof desk[key] === "boolean") state.desk[key] = desk[key];
+  for (const [key, least, most] of [["side_w", 220, 560], ["facts_w", 220, 560], ["split", 0.22, 0.78]]) if (desk[key] >= least && desk[key] <= most) state.desk[key] = desk[key];
+  if (["docx", "pdf", "html", "md"].includes(desk.paper)) state.desk.paper = desk.paper;
+  if (Array.isArray(desk.tabs)) state.desk.tabs = desk.tabs.slice(0, 2).map((g) => (Array.isArray(g) ? g.filter((x) => /^[rdc]\/./.test(x?.key)).map((x) => ({ key: x.key, name: String(x.name ?? ""), part: typeof x.part === "string" ? x.part : undefined })) : []));
+  if (Array.isArray(desk.active)) state.desk.active = desk.active.map(String);
   if (Array.isArray(saved.favourites)) state.favourites = saved.favourites.filter((f) => typeof f === "string");
   if (Array.isArray(saved.recent)) state.recent = saved.recent.filter((r) => typeof r?.id === "string" && Number.isInteger(r.edition) && Number.isInteger(r.at) && Number.isInteger(r.of));
   return state;
@@ -91,15 +100,14 @@ export function settings(section, topic, { state, info, save, refresh }) {
 
   const views = {
     look: () => [
-      h("div.themes", { role: "group", "aria-label": t.theme }, [["auto", t.t_auto], ["light", t.t_light], ["dark", t.t_dark]].map(([id, label]) =>
-        h("button", { type: "button", "data-look": id, "aria-pressed": String(state.theme === id), onclick: () => { set("theme", id); again(); } }, h("i", { "aria-hidden": "true" }, h("b"), h("b"), h("b"), h("b")), h("span", {}, label)))),
+      themes(state.theme, (id) => { set("theme", id); again(); }),
       h("div.group", {},
         line(s.scale, null, slide("scale", SCALES, percent)),
         line(s.start, null, h("select", { onchange: (e) => set("start", e.target.value) }, [["library", t.lib], ["mine", t.mine], ["last", s.start_last]].map(([v, n]) => h("option", { value: v, selected: v === state.start }, n)))),
         line(t.lib, null, pick("view", [["shelves", t.v_shelf], ["list", t.v_list]], () => { refresh("library"); again(); }))),
       h("div.end-set", {}, act(s.reset, async () => {
         if (!(await sure(s.reset_q, s.reset))) return;
-        Object.assign(state, FIRST, { export: { ...FIRST.export }, language: state.language });
+        Object.assign(state, FIRST, { export: { ...FIRST.export }, desk: { ...FIRST.desk, tabs: state.desk.tabs, active: state.desk.active }, language: state.language });
         save();
         refresh("dress");
         refresh("library");
@@ -120,7 +128,7 @@ export function settings(section, topic, { state, info, save, refresh }) {
         line(s.pages, null, toggle(state.pages, (on) => set("pages", on)))),
     ],
     language: () => [h("div.tongues", { dir: "ltr" }, Object.entries(MENU).map(([id, name]) =>
-      h("button", { type: "button", lang: id, "aria-pressed": String(id === ui), onclick: async () => { state.language = id; save(); await speak(id); refresh("names"); await refresh("library"); again(); } }, h("bdi", {}, name), h("small", { lang: ui }, languageName(id)))))],
+      h("button", { type: "button", lang: id, "aria-pressed": String(id === ui), onclick: async () => { state.language = id; save(); await speak(id); refresh("names"); await refresh("library"); again(); refresh("words"); } }, h("bdi", {}, name), h("small", { lang: ui }, languageName(id)))))],
     export: () => {
       const change = (key, value) => { state.export = { ...state.export, [key]: value }; save(); };
       return [h("p.lead", {}, s.exp_d), h("div.group", {},
@@ -148,6 +156,7 @@ export function settings(section, topic, { state, info, save, refresh }) {
           const saved = JSON.parse(await file.files[0].text());
           if (!Array.isArray(saved?.favourites) || !Array.isArray(saved.recent)) throw 0;
           await call("save_state", { state: known(saved) });
+          if (Array.isArray(saved.documents)) await call("docs_load", { docs: saved.documents });
           if (Array.isArray(saved.notes)) await call("notes_load", { notes: saved.notes });
           location.replace("#/settings/store");
           location.reload();
@@ -192,7 +201,7 @@ export function settings(section, topic, { state, info, save, refresh }) {
     },
     keys: () => {
       const command = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl";
-      return [h("dl.keys", {}, [[["/"], s.k_search], [[command, "F"], t.find], [["Enter"], t.next], [["Esc"], t.back]].map(([keys, what]) =>
+      return [h("dl.keys", {}, [[[command, "K"], t.desk.commands], [["/"], s.k_search], [[command, "F"], t.find], [["Enter"], t.next], [["Alt", "N"], t.desk.new], [["Alt", "S"], t.desk.beside], [["Alt", "W"], t.close], [["Alt", "1…9"], t.desk.tabs], [["Alt", "C"], t.contents], [["Alt", "I"], t.desk.info], [[command, "Alt", "F"], t.pen.note], [[command, "Alt", "C"], t.pen.source], [[command, "Alt", "1…3"], t.pen.heading.replace("{n}", "1…3")]].map(([keys, what]) =>
         h("div", {}, h("dt", { dir: "ltr" }, keys.map((k) => h("kbd", {}, k))), h("dd", {}, what))))];
     },
     about: () => [

@@ -214,10 +214,12 @@ jobs:
         if: steps.have.outputs.all != 'true'
         run: |
           mkdir -p dist
-          find target -path '*/release/bundle/*' -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*-setup.exe' \) | while read -r file; do
+          # Tauri keeps its own tools beside the app, and they are AppImages too.
+          find target -path '*/release/bundle/*' ! -path '*/appimage/tools/*' -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*-setup.exe' \) | while read -r file; do
             cp "$file" "dist/owrep-app-${{ needs.test.outputs.version }}-${{ matrix.name }}.${file##*.}"
           done
           ls -l dist
+          test "$(find dist -type f | wc -l)" = ${{ matrix.files }}
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber
 
   # Not when a tag runs again: that is for the files that do not need a Mac.

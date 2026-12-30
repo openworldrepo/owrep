@@ -44,6 +44,9 @@ pub struct Relation {
 /// One edition of a work, as held by an archive.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Edition {
+    /// Permanent ID: `owr-000001.grc.1`. Catalogs before 0.0.5 have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub source_id: String,
     #[serde(default)]
     pub role: Option<String>,
@@ -59,6 +62,9 @@ pub struct Edition {
     pub language: String,
     #[serde(default)]
     pub path: Option<String>,
+    /// The repository that holds `path`, if it is not that of the catalog.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
     #[serde(default)]
     pub external_url: Option<String>,
     /// File names of an edition in several files. `path` and `external_url` are then their folder.

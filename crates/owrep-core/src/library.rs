@@ -11,8 +11,10 @@ use crate::search::{fold, search, Keys};
 use crate::{plain, tei, Block, Edition, Error, Filter, Result, Source, Work};
 
 /// Version of the catalog built into this release.
-const BUILT_IN: &str = "0.0.2";
-const RAW: &str = "https://raw.githubusercontent.com/openworldrepo/openworldrepo/main";
+const BUILT_IN: &str = "0.0.5";
+const RAW: &str = "https://raw.githubusercontent.com";
+/// Holds the texts of editions that name no other repository.
+const REPOSITORY: &str = "openworldrepo/openworldrepo";
 #[cfg(feature = "net")]
 const RELEASES: &str = "https://github.com/openworldrepo/openworldrepo/releases/download";
 
@@ -38,6 +40,16 @@ pub fn default_home() -> PathBuf {
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| dirs::data_local_dir().unwrap_or_else(|| PathBuf::from(".")).join("owrep"))
+}
+
+/// Splits `owr-1.grc.1` or `1.grc.1` into the work and the edition.
+fn edition_part(key: &str) -> Option<(&str, &str)> {
+    let (work, part) = key.split_once('.')?;
+    let digits = work.get(..4).filter(|p| p.eq_ignore_ascii_case("owr-")).map_or(work, |_| &work[4..]);
+    let (language, number) = part.split_once('.')?;
+    let sound = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    let sound = sound && !language.is_empty() && language.bytes().all(|b| b.is_ascii_alphabetic());
+    (sound && number.parse::<u32>().is_ok()).then_some((work, part))
 }
 
 impl Library {
@@ -119,10 +131,14 @@ impl Library {
         files.filter_map(|f| f.file_name().into_string().ok()).collect()
     }
 
-    /// Finds a work by ID (`owr-000001`, `owr-1` or just `1`), slug or upstream ID.
+    /// Finds a work by ID (`owr-000001`, `owr-1` or just `1`), by the ID of one of its editions
+    /// (`owr-000001.grc.1`), slug or upstream ID.
     pub fn work(&self, key: &str) -> Result<&Work> {
         let key = key.trim();
-        let id = key.to_lowercase();
+        let id = match edition_part(key) {
+            Some((work, _)) => work.to_lowercase(),
+            None => key.to_lowercase(),
+        };
         let id = match fold(id.strip_prefix("owr-").unwrap_or(&id)).parse::<u32>() {
             Ok(number) => format!("owr-{number:06}"),
             Err(_) => id,
@@ -150,9 +166,14 @@ impl Library {
         }
     }
 
-    /// The edition an upstream ID stands for, such as `tlg0012.tlg001.perseus-eng3`.
+    /// The edition that an ID stands for: `owr-000001.grc.1`, also as `1.grc.1`, or an upstream ID such
+    /// as `tlg0012.tlg001.perseus-eng3`.
     pub fn named_edition<'a>(&self, work: &'a Work, key: &str) -> Option<&'a Edition> {
-        work.sources.iter().find(|s| s.upstream_id.as_deref() == Some(key.trim()))
+        let key = key.trim();
+        let id = edition_part(key).map(|(_, part)| format!("{}.{}", work.id, part.to_lowercase()));
+        work.sources.iter().find(|s| {
+            s.upstream_id.as_deref() == Some(key) || (id.is_some() && s.id.as_deref() == id.as_deref())
+        })
     }
 
     /// The first edition in a language.
@@ -293,7 +314,8 @@ pub fn parse_files<'a>(format: &str, files: impl IntoIterator<Item = &'a [u8]>) 
 /// Where an edition can be downloaded, best first, with the address of each of its files.
 pub fn addresses(edition: &Edition) -> Vec<Vec<String>> {
     // The paths of our own are names as they are; the addresses of the archives are ready for use.
-    let ours = edition.path.as_ref().map(|path| format!("{RAW}/{}", quoted(path)));
+    let repository = edition.repository.as_deref().unwrap_or(REPOSITORY);
+    let ours = edition.path.as_ref().map(|path| format!("{RAW}/{repository}/main/{}", quoted(path)));
     let places = ours.into_iter().chain(edition.external_url.clone());
     places
         .map(|place| match edition.parts.as_slice() {
