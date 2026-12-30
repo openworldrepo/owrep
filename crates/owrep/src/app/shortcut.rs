@@ -82,6 +82,19 @@ pub fn remove(place: Place) -> io::Result<Option<PathBuf>> {
     Ok(Some(file))
 }
 
+/// Lets the desktop show our name and icon for a window, which it knows by a name of its own.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn name_window(name: &str, home: &Path) -> io::Result<()> {
+    let folder = system::menu().ok_or_else(|| io::Error::other("there is no menu"))?;
+    fs::create_dir_all(&folder)?;
+    let entry = system::entry(launcher()?, home)? + "NoDisplay=true\n";
+    let file = folder.join(format!("{name}.desktop"));
+    if fs::read_to_string(&file).is_ok_and(|kept| kept == entry) {
+        return Ok(());
+    }
+    fs::write(file, entry)
+}
+
 #[cfg(windows)]
 mod system {
     use super::*;
@@ -195,14 +208,14 @@ mod system {
         out + "\""
     }
 
-    pub fn write(file: &Path, launcher: &Launcher, home: &Path) -> io::Result<()> {
+    pub fn entry(launcher: &Launcher, home: &Path) -> io::Result<String> {
         let icon = home.join("icon.png");
         fs::create_dir_all(home)?;
         fs::write(&icon, include_bytes!("../../icons/icon.png"))?;
         let words: Vec<String> = std::iter::once(quote(launcher.program.as_os_str()))
             .chain(launcher.args.iter().map(|a| quote(a)))
             .collect();
-        let entry = format!(
+        Ok(format!(
             "[Desktop Entry]\nType=Application\nVersion=1.0\nName=owrep\nGenericName=Digital library\n\
              GenericName[tr]=İslami kütüphane\nGenericName[ar]=مكتبة إسلامية\n\
              Comment=Search, read and export the written heritage of the world\n\
@@ -211,7 +224,11 @@ mod system {
              Keywords=islam;quran;hadith;kitap;library;\n",
             words.join(" "),
             icon.display()
-        );
+        ))
+    }
+
+    pub fn write(file: &Path, launcher: &Launcher, home: &Path) -> io::Result<()> {
+        let entry = entry(launcher, home)?;
         fs::write(file, entry)?;
         // File managers start a file on the desktop only if it may run; GNOME also wants it trusted.
         fs::set_permissions(file, fs::Permissions::from_mode(0o755))?;

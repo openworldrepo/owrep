@@ -261,3 +261,4 @@ html[dir=rtl] :is(.t-undo,.t-redo,.t-al_start,.t-al_end,.t-bullets) svg{transfor
 .twin p:is([lang=syr],[lang=bo],[lang=sa],[lang=gez]){font-size:1.25rem;line-height:1.8}
 .twin p[lang=lzh]{font-family:var(--han),var(--book);font-size:1.1875rem;line-height:1.75}
 .tab:has(>small){min-width:9.5rem}
+@media (min-width:761px) and (max-height:600px){#nav .brand{display:none}#nav a,#nav button{min-height:0;flex:0 1 58px}}

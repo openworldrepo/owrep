@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,6 +18,8 @@ use super::{App, PAGE};
 
 /// After the last window is closed the program waits this long, as a page also goes away to load again.
 const LEAVE_AFTER: Duration = Duration::from_secs(4);
+/// Browsers built on Chromium know every name that ends so as this computer, and name the window after it.
+const NAME: &str = "owrep.localhost";
 const FIRST_VISIT: Duration = Duration::from_secs(120);
 /// A browser opens connections ahead of need and may never use them.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -40,7 +42,7 @@ pub enum Window {
 struct Shared {
     app: App,
     key: String,
-    host: String,
+    hosts: [String; 2],
     /// Converted texts waiting to be saved by the browser.
     files: Mutex<HashMap<String, (String, Vec<u8>)>>,
     windows: AtomicUsize,
@@ -51,10 +53,12 @@ struct Shared {
 pub fn serve(app: App, port: u16, window: Window) -> io::Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     let host = listener.local_addr()?.to_string();
+    let named = host.replace("127.0.0.1", NAME);
+    let home = app.home();
     let shared = Arc::new(Shared {
         app,
         key: random()?,
-        host: host.clone(),
+        hosts: [host.clone(), named.clone()],
         files: Mutex::default(),
         windows: AtomicUsize::new(0),
         last_seen: Mutex::new(None),
@@ -71,7 +75,9 @@ pub fn serve(app: App, port: u16, window: Window) -> io::Result<()> {
         }
     });
     let shown = match window {
-        Window::Own => open_window(&address) || open::that_detached(&address).is_ok(),
+        Window::Own => {
+            open_window(&address.replace(&host, &named), &home) || open::that_detached(&address).is_ok()
+        }
         Window::Tab => open::that_detached(&address).is_ok(),
         Window::None => false,
     };
@@ -177,7 +183,7 @@ impl Request {
 fn answer(shared: &Shared, stream: TcpStream) -> io::Result<()> {
     let mut request = Request::read(stream)?;
     // Another site could give its own name to this address; it is known by the name it asks for.
-    if request.host.as_ref() != Some(&shared.host) {
+    if !request.host.as_ref().is_some_and(|host| shared.hosts.contains(host)) {
         return request.refuse();
     }
     let address = std::mem::take(&mut request.address);
@@ -306,12 +312,47 @@ fn alive(shared: &Shared, request: Request) -> io::Result<()> {
 }
 
 /// Opens a window without tabs or an address bar. Browsers built on Chromium can do that.
-fn open_window(address: &str) -> bool {
+///
+/// The window has a browser of its own, with its own folder. One that is open already would show the
+/// window too, but without heeding how it is to be shown.
+fn open_window(address: &str, home: &Path) -> bool {
     browsers().into_iter().any(|browser| {
-        let mut command = Command::new(browser);
+        let mut command = Command::new(&browser);
         command.arg(format!("--app={address}")).arg("--start-maximized");
+        command.arg(format!("--user-data-dir={}", folder(&browser, home).display()));
+        command.args(["--no-first-run", "--no-default-browser-check", "--hide-crash-restore-bubble"]);
+        command.arg("--disable-features=Translate");
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            // The passwords of the reader are of no concern here, so their store is not opened.
+            command.arg("--password-store=basic");
+            let _ = super::shortcut::name_window(&window_name(&browser), home);
+        }
         command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
     })
+}
+
+fn folder(browser: &Path, home: &Path) -> PathBuf {
+    // Chromium from a snap may write only into the folder of the snap.
+    let snap = Path::new("/snap/bin/chromium").exists()
+        && browser.file_name().is_some_and(|n| n.to_string_lossy().starts_with("chromium"));
+    match dirs::home_dir().filter(|_| snap) {
+        Some(own) => own.join("snap/chromium/common/owrep"),
+        None => home.join("window"),
+    }
+}
+
+/// The name by which the desktop knows the window, and looks for its icon.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn window_name(browser: &Path) -> String {
+    let file = browser.file_name().unwrap_or_default().to_string_lossy();
+    let kind = match () {
+        _ if file.starts_with("brave") => "brave",
+        _ if file.starts_with("microsoft-edge") => "msedge",
+        _ if file.starts_with("vivaldi") => "vivaldi",
+        _ => "chrome",
+    };
+    format!("{kind}-{NAME}__-Default")
 }
 
 #[cfg(windows)]

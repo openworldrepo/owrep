@@ -4,7 +4,7 @@
 
 [package]
 name = "owrep-app"
-version = "0.0.5"
+version = "0.0.6"
 description = "Read and collect the written heritage of the world"
 authors = ["Bayram Kotan"]
 edition = "2021"

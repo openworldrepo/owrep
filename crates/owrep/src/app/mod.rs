@@ -253,6 +253,11 @@ impl App {
         App::open(home, folder.join("app.json"), false)
     }
 
+    /// The folder where the texts are kept.
+    fn home(&self) -> PathBuf {
+        self.library().home().to_owned()
+    }
+
     fn library(&self) -> &'static Library {
         *self.library.read().unwrap_or_else(|broken| broken.into_inner())
     }
