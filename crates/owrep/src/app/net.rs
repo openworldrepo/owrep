@@ -9,12 +9,15 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use owrep_core::{addresses, Edition, SEPARATOR};
+use owrep_core::{addresses, set_aside, worth_waiting, Edition, SEPARATOR};
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::Agent;
 
 const AT_ONCE: usize = 8;
+/// How long a server may take to answer the call: one of several, and the last one.
+const SOON: Duration = Duration::from_secs(8);
+const PATIENT: Duration = Duration::from_secs(20);
 
 /// Why a download ended without a file. The page has a sentence for each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +30,6 @@ pub enum Failure {
 static AGENT: LazyLock<Agent> = LazyLock::new(|| {
     let roots = if cfg!(target_os = "android") { RootCerts::WebPki } else { RootCerts::PlatformVerifier };
     Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_body(Some(Duration::from_secs(900)))
         .user_agent(concat!("owrep-app/", env!("CARGO_PKG_VERSION")))
         .tls_config(TlsConfig::builder().root_certs(roots).build())
@@ -57,11 +59,11 @@ pub fn download(
     let places = addresses(edition);
     for (i, files) in places.iter().enumerate() {
         done.store(0, Ordering::Relaxed);
-        // If Open World Repo does not answer, the text comes from its own archive. Only there is it worth waiting.
-        let last = i + 1 == places.len();
+        // If GitHub does not answer, the text comes from the copy on Hugging Face or from its own archive.
+        let last = worth_waiting(&places, i);
         let get = |url: &str| match last {
             true => fetch(url, stop, &done, progress),
-            false => attempt(url, stop, &done, progress),
+            false => attempt(url, SOON, stop, &done, progress),
         };
         match all(files, &get).and_then(|data| keep(&target, edition, &data)) {
             Ok(()) => return Ok(()),
@@ -110,7 +112,7 @@ fn fetch(
     let mut waits = [1, 2, 4].into_iter();
     loop {
         let before = done.load(Ordering::Relaxed);
-        match attempt(url, stop, done, progress) {
+        match attempt(url, PATIENT, stop, done, progress) {
             Err(Failure::Offline) => match waits.next() {
                 Some(seconds) => {
                     done.fetch_min(before, Ordering::Relaxed);
@@ -125,13 +127,18 @@ fn fetch(
 
 fn attempt(
     url: &str,
+    patience: Duration,
     stop: &AtomicBool,
     done: &AtomicU64,
     progress: &(dyn Fn(u64) + Sync),
 ) -> Result<Vec<u8>, Failure> {
-    let mut response = AGENT.get(url).call().map_err(|e| match e {
+    let request = AGENT.get(url).config().timeout_connect(Some(patience)).build();
+    let mut response = request.call().map_err(|e| match e {
         ureq::Error::StatusCode(code) if code != 429 && code < 500 => Failure::Other,
-        _ => Failure::Offline,
+        _ => {
+            set_aside(url);
+            Failure::Offline
+        }
     })?;
     let mut body = response.body_mut().as_reader();
     let mut data = Vec::new();

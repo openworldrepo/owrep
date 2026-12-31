@@ -8,15 +8,10 @@ use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 
 use crate::search::{fold, search, Keys};
-use crate::{plain, tei, Block, Edition, Error, Filter, Result, Source, Work};
+use crate::{addresses, plain, tei, worth_waiting, Block, Edition, Error, Filter, Result, Source, Work};
 
 /// Version of the catalog built into this release.
-const BUILT_IN: &str = "0.0.5";
-const RAW: &str = "https://raw.githubusercontent.com";
-/// Holds the texts of editions that name no other repository.
-const REPOSITORY: &str = "openworldrepo/openworldrepo";
-#[cfg(feature = "net")]
-const RELEASES: &str = "https://github.com/openworldrepo/openworldrepo/releases/download";
+const BUILT_IN: &str = "0.0.6";
 
 /// Stands between the files of an edition when they are kept as one. Their checksum is taken
 /// over the whole, so it covers the order too.
@@ -210,9 +205,10 @@ impl Library {
             return Ok(file);
         }
         let mut failure = Error::NotFound("this edition has no download address".into());
-        for place in addresses(edition) {
-            let data = place.iter().map(String::as_str).collect::<Vec<_>>();
-            match download_all(&data) {
+        let places = addresses(edition);
+        for (i, place) in places.iter().enumerate() {
+            let get = if worth_waiting(&places, i) { download } else { download_soon };
+            match download_all(place, get) {
                 Ok(data) if sha256(&data) == *sum => {
                     write_atomic(&file, &data)?;
                     return Ok(file);
@@ -253,19 +249,37 @@ impl Library {
         }
     }
 
-    /// Downloads the latest catalog. Returns `true` if it is newer than the one in use.
+    /// Downloads the latest catalog. Returns `true` if it is newer than the one in use. If GitHub does not
+    /// give it, the copy on Hugging Face does.
     #[cfg(feature = "net")]
     pub fn update(&mut self) -> Result<bool> {
-        let latest = String::from_utf8_lossy(&download(&format!("{RAW}/{REPOSITORY}/main/VERSION"))?)
-            .trim()
-            .to_owned();
+        let places = catalogs();
+        let mut failure = None;
+        for (i, [version, folder]) in places.iter().enumerate() {
+            let get = if i + 1 == places.len() { download } else { download_soon };
+            match self.update_from(version, folder, get) {
+                Err(e) => failure = failure.or(Some(e)),
+                done => return done,
+            }
+        }
+        Err(failure.expect("there are places to ask"))
+    }
+
+    #[cfg(feature = "net")]
+    fn update_from(
+        &mut self,
+        version: &str,
+        folder: &str,
+        download: fn(&str) -> Result<Vec<u8>>,
+    ) -> Result<bool> {
+        let latest = String::from_utf8_lossy(&download(version)?).trim().to_owned();
         if parts(&latest).is_none() {
             return Err(Error::Network("the catalog server sent an invalid version number".into()));
         }
         if !newer(&latest, &self.version) {
             return Ok(false);
         }
-        let base = format!("{RELEASES}/v{latest}");
+        let base = folder.replace(LATEST, &latest);
         let sums = String::from_utf8_lossy(&download(&format!("{base}/SHA256SUMS"))?).into_owned();
         let get = |name: &str| -> Result<Vec<u8>> {
             let data = download(&format!("{base}/{name}"))?;
@@ -287,12 +301,16 @@ impl Library {
 }
 
 #[cfg(feature = "net")]
-use crate::net::download;
+use crate::net::{download, download_soon};
+#[cfg(feature = "net")]
+use crate::places::{catalogs, LATEST};
 
 #[cfg(not(feature = "net"))]
 fn download(url: &str) -> Result<Vec<u8>> {
     Err(Error::Network(format!("built without network support, cannot download {url}")))
 }
+#[cfg(not(feature = "net"))]
+use download as download_soon;
 
 /// Formats that [`parse_files`] reads.
 const READABLE: [&str; 3] = ["TEI", "Mandoku", "Esukhia"];
@@ -313,41 +331,12 @@ pub fn parse_files<'a>(format: &str, files: impl IntoIterator<Item = &'a [u8]>) 
     Ok(blocks)
 }
 
-/// Where an edition can be downloaded, best first, with the address of each of its files.
-pub fn addresses(edition: &Edition) -> Vec<Vec<String>> {
-    // The paths of our own are names as they are; the addresses of the archives are ready for use.
-    let repository = edition.repository.as_deref().unwrap_or(REPOSITORY);
-    let ours = edition.path.as_ref().map(|path| format!("{RAW}/{repository}/main/{}", quoted(path)));
-    let places = ours.into_iter().chain(edition.external_url.clone());
-    places
-        .map(|place| match edition.parts.as_slice() {
-            [] => vec![place],
-            parts => {
-                parts.iter().map(|part| format!("{}/{}", place.trim_end_matches('/'), quoted(part))).collect()
-            }
-        })
-        .collect()
-}
-
-fn quoted(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for b in path.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(char::from(b))
-            }
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
-
 /// Downloads the files of an edition and puts them together.
-fn download_all(urls: &[&str]) -> Result<Vec<u8>> {
+fn download_all(urls: &[String], get: fn(&str) -> Result<Vec<u8>>) -> Result<Vec<u8>> {
     let mut parts = Vec::with_capacity(urls.len());
     for urls in urls.chunks(AT_ONCE) {
         let some: Result<Vec<_>> = std::thread::scope(|scope| {
-            let jobs: Vec<_> = urls.iter().map(|url| scope.spawn(move || download(url))).collect();
+            let jobs: Vec<_> = urls.iter().map(|url| scope.spawn(move || get(url))).collect();
             jobs.into_iter().map(|job| job.join().expect("download does not panic")).collect()
         });
         parts.extend(some?);

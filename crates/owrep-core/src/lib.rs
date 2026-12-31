@@ -24,6 +24,7 @@ mod library;
 #[cfg(feature = "net")]
 mod net;
 mod pdf;
+mod places;
 mod plain;
 mod search;
 mod tei;
@@ -35,9 +36,10 @@ pub use compare::{count_words, stands_alone, Alignment, Row, Stretch};
 pub use document::{Document, Manner, Paper, Pointer};
 pub use error::Error;
 pub use export::{escape, export, ExportOptions, Format};
-pub use library::{addresses, default_home, parse_files, Library, SEPARATOR};
+pub use library::{default_home, parse_files, Library, SEPARATOR};
 #[cfg(feature = "net")]
 pub use net::download;
+pub use places::{addresses, set_aside, worth_waiting};
 pub use search::{fold, Centuries, Filter, Sort};
 pub use text::{Block, Kind, Part};
 

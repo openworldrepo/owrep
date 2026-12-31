@@ -4,7 +4,7 @@ import { THEMES, themes } from "./themes.js";
 import { h, icon, call, t, ui, speak, MENU, dressText, languageName, megabytes, number, report, toast, FACES, LINES, SCALES, SIZES, WIDTHS } from "./lib.js";
 
 export const FIRST = {
-  language: null, theme: "auto", scale: 1, start: "library", view: "shelves",
+  language: null, theme: "auto", scale: 1, start: "library", opens: "shelves",
   size: 1, lines: 1, width: 1, face: "alegreya", paper: "auto", justify: false, pages: true,
   export: { format: "txt", links: true, ids: true, pages: false, notes: true }, cite: null,
   // The workspace: open tabs, the width of its parts, and what is shown of them.
@@ -21,7 +21,7 @@ export function known(saved) {
   among("theme", THEMES);
   among("cite", ["apa", "chicago", "mla", "isnad", "bibtex", "ris"]);
   among("start", ["library", "mine", "last"]);
-  among("view", ["shelves", "list"]);
+  among("opens", ["shelves", "list"]);
   among("paper", ["auto", "white", "cream", "night"]);
   among("face", Object.keys(FACES));
   for (const [key, steps] of [["scale", SCALES], ["size", SIZES], ["lines", LINES], ["width", WIDTHS]]) among(key, [...steps.keys()]);
@@ -104,7 +104,7 @@ export function settings(section, topic, { state, info, save, refresh }) {
       h("div.group", {},
         line(s.scale, null, slide("scale", SCALES, percent)),
         line(s.start, null, h("select", { onchange: (e) => set("start", e.target.value) }, [["library", t.lib], ["mine", t.mine], ["last", s.start_last]].map(([v, n]) => h("option", { value: v, selected: v === state.start }, n)))),
-        line(t.lib, null, pick("view", [["shelves", t.v_shelf], ["list", t.v_list]], () => { refresh("library"); again(); }))),
+        line(t.lib, null, pick("opens", [["shelves", t.v_shelf], ["list", t.v_list]], () => { refresh("opens"); again(); }))),
       h("div.end-set", {}, act(s.reset, async () => {
         if (!(await sure(s.reset_q, s.reset))) return;
         Object.assign(state, FIRST, { export: { ...FIRST.export }, desk: { ...FIRST.desk, tabs: state.desk.tabs, active: state.desk.active }, language: state.language });

@@ -230,7 +230,7 @@ let works = library.search("ilyada", &Filter::default());
 | `sarit` | [SARIT: Search and Retrieval of Indic Texts](https://sarit.indology.info) | 83 |
 | `esukhia` | [Esukhia: Derge Kangyur](https://github.com/Esukhia/derge-kangyur) | 15 |
 
-If Open World Repo cannot be reached, a text is fetched from the archive it came from. Either way its checksum has to match.
+If GitHub cannot be reached, the texts and the catalog come from the [copy on Hugging Face](https://huggingface.co/datasets/openworldrepo/openworldrepo), or a text from the archive it came from. Its checksum has to match in any case.
 
 Islamic works are in the sister project, [Open Islamic Repo](https://openislamicrepo.com), with its own program, `isrepo`.
 
